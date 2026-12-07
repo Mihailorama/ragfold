@@ -269,7 +269,7 @@ EngineRouter  -- optional reranker --> RetrievalResult / RagAnswer
 
 ## Built by
 
-Ragfold is built by [AI Agent Labs](https://aiagentlbs.com/tools/ragfold), together with the other -fold tools: [docfold](https://docfold.xyz/), [Scrapefold](https://scrapefold.com/), [Enrichfold](https://enrichfold.com/) and [Extractfold](https://extractfold.aiagentlbs.com/). See [all our tools](https://aiagentlbs.com/tools).
+Ragfold is built by [AI Agent Labs](https://aiagentlbs.com/tools/ragfold), together with the other -fold tools: [docfold](https://docfold.xyz/), [Scrapefold](https://scrapefold.com/), [Enrichfold](https://enrichfold.com/) and [Extractfold](https://datatera.ai/extractfold). See [all our tools](https://aiagentlbs.com/tools).
 
 ## Development
 
