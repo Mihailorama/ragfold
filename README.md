@@ -267,6 +267,10 @@ EngineRouter  -- optional reranker --> RetrievalResult / RagAnswer
       +-- stages: chunkers, indexers, context compressors, eval exporters
 ```
 
+## Built by
+
+Ragfold is built by [AI Agent Labs](https://aiagentlbs.com/tools/ragfold), together with the other -fold tools: [docfold](https://docfold.xyz/), [Scrapefold](https://scrapefold.com/), [Enrichfold](https://enrichfold.com/) and [Extractfold](https://extractfold.aiagentlbs.com/). See [all our tools](https://aiagentlbs.com/tools).
+
 ## Development
 
 ```bash
