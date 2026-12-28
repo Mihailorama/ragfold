@@ -1,28 +1,21 @@
-"""Vector store interface and lightweight/gated implementations."""
+"""Deprecated synchronous vector stores. Use ragfold.stores for async chunk storage."""
 
 from __future__ import annotations
 
 import importlib.util
-import math
-from dataclasses import dataclass, field
-from typing import Any, NoReturn, Protocol
+import warnings
+from typing import NoReturn
 
+from ragfold.stores._legacy import VectorRecord as VectorRecord
+from ragfold.stores._legacy import VectorStore as VectorStore
+from ragfold.stores.memory import _cosine
 
-@dataclass
-class VectorRecord:
-    id: str
-    vector: list[float]
-    text: str
-    metadata: dict[str, Any] = field(default_factory=dict)
-    score: float = 0.0
-
-
-class VectorStore(Protocol):
-    def is_available(self) -> bool: ...
-
-    def add(self, records: list[VectorRecord]) -> None: ...
-
-    def query(self, vector: list[float], top_k: int = 5) -> list[VectorRecord]: ...
+warnings.warn(
+    "ragfold.vectorstores is deprecated. Use ragfold.stores with async upsert and "
+    "search_vector instead. Earliest removal is 0.4.0.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 
 class InMemoryVectorStore:
@@ -102,11 +95,3 @@ class ChromaVectorStore(_UnavailableVectorStore):
 class PGVectorStore(_UnavailableVectorStore):
     package_name = "pgvector"
     extra_name = "pgvector"
-
-
-def _cosine(left: list[float], right: list[float]) -> float:
-    left_norm = math.sqrt(sum(value * value for value in left))
-    right_norm = math.sqrt(sum(value * value for value in right))
-    if left_norm == 0.0 or right_norm == 0.0:
-        return 0.0
-    return sum(a * b for a, b in zip(left, right, strict=True)) / (left_norm * right_norm)

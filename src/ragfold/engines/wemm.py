@@ -16,7 +16,8 @@ from typing import Any
 
 from ragfold.engines.base import CorpusInput, EngineCapabilities, RetrievalResult
 from ragfold.engines.dense import Embedder, _DenseVectorEngine
-from ragfold.vectorstores import VectorStore
+from ragfold.stores import VectorStore
+from ragfold.stores._legacy import VectorStore as LegacyVectorStore
 
 
 class _TruncatingEmbedder:
@@ -41,7 +42,7 @@ class WeMMEmbeddingEngine(_DenseVectorEngine):
     def __init__(
         self,
         model: Embedder | None = None,
-        vector_store: VectorStore | None = None,
+        vector_store: VectorStore | LegacyVectorStore | None = None,
         truncate_dim: int | None = None,
     ) -> None:
         super().__init__(model=model, vector_store=vector_store)

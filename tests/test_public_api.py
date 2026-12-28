@@ -59,6 +59,14 @@ PUBLIC_API = {
         "load_vidore_slice",
     },
     "ragfold.rerankers": {"BaseReranker", "CohereReranker", "CrossEncoderReranker"},
+    "ragfold.stores": {
+        "HybridSearchStore",
+        "InMemoryVectorStore",
+        "ScoredChunk",
+        "StoredChunk",
+        "TextSearchStore",
+        "VectorStore",
+    },
 }
 
 
