@@ -9,7 +9,9 @@ import ragfold
 
 PUBLIC_API = {
     "ragfold": {
+        "CallableEmbedder",
         "DocumentChunk",
+        "Embedder",
         "EngineCapabilities",
         "EngineRouter",
         "RagAnswer",
