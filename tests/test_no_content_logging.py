@@ -13,6 +13,7 @@ from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEng
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
 from ragfold.preprocessing import AdaptiveChunker, RecursiveChunker
+from ragfold.stores import PgVectorTable, create_statements
 from ragfold.vectorstores import InMemoryVectorStore, VectorRecord
 
 
@@ -55,6 +56,15 @@ async def test_router_and_stores_never_log_or_raise_with_content(sentinel: str) 
     with pytest.raises(ValueError, match="dimension") as query:
         store.query([1.0, 0.0])
     assert sentinel not in str(query.value)
+
+
+def test_pgvector_schema_never_logs_or_raises_with_content(sentinel: str) -> None:
+    table = PgVectorTable("chunks", 3)
+    column = f"source text DEFAULT '{sentinel}'"
+    assert column in create_statements(table, extra_columns=[column])[0]
+    with pytest.raises(ValueError) as error:
+        PgVectorTable("chunks", 3, text_search_config=sentinel)
+    assert sentinel not in str(error.value)
 
 
 @pytest.mark.asyncio

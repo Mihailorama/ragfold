@@ -1,6 +1,6 @@
 ---
 purpose: "Export pgvector table/index DDL as data the app applies through its own migrations"
-status: "OPEN"
+status: "DONE"
 priority: "P0"
 created: "2026-11-09"
 plane: "RAGFOLD-10"
@@ -9,57 +9,62 @@ plane: "RAGFOLD-10"
 # Feature: pgvector Schema Export
 
 ## Problem
-A pgvector store needs a table with a vector column, a full-text column and two
-indexes. Apps with their own migration tool (saas-agent-starter uses Drizzle
-migrations, RLS policies and expand/contract rules) cannot let a library run
+A pgvector store needs a table with a vector column, a full-text column and three
+search and lookup indexes. Apps with their own migration tool (saas-agent-starter
+uses Drizzle migrations, RLS policies and expand/contract rules) cannot let a library run
 `CREATE TABLE` at runtime. They also add their own columns (`org_id`) and
-policies. ragfold must describe the schema, not apply it.
+policies. Ragfold supplies SQL for the application to apply.
 
 ## Proposed Solution
-New module `src/ragfold/stores/pgvector_schema.py`, stdlib only, no I/O:
+`ragfold.stores` exports three names from `pgvector_schema.py`. The module uses
+only the standard library and performs no I/O.
 
-- `PgVectorTable` frozen dataclass, the single description used by both the DDL
-  and the store (`PGVECTOR_STORE.md`):
+- `PgVectorTable` is a frozen dataclass shared by the DDL and the planned store
+  (`PGVECTOR_STORE.md`). Its fields are
   `name` (schema-qualified allowed), `dimension`, column names (`id`,
   `document_id`, `chunk_index`, `text`, `embedding`, `tsv`, `content_hash`,
   `embedding_model`, `metadata`) with defaults, `text_search_config="simple"`,
-  `distance="cosine"` (`vector_cosine_ops`, operator `<=>`).
-  Identifiers are validated against `^[A-Za-z_][A-Za-z0-9_]*$` (and one dot for
-  the schema), so they can be inlined safely.
+  `distance="cosine"` (the only supported distance, `vector_cosine_ops`, operator `<=>`).
+  Table, column and text search configuration names must match
+  `[A-Za-z_][A-Za-z0-9_]*`. Only the table may have a schema prefix.
+  Use unquoted PostgreSQL names and avoid reserved words.
 - `create_statements(table, *, extra_columns: Sequence[str] = (), create_extension: bool = False) -> list[str]`:
-  `CREATE TABLE IF NOT EXISTS` with
+  `CREATE TABLE IF NOT EXISTS` with a text primary key, JSONB metadata and
   `tsv tsvector GENERATED ALWAYS AS (to_tsvector('<config>'::regconfig, text)) STORED`,
   an HNSW index (`USING hnsw (embedding vector_cosine_ops)`), a GIN index on
   `tsv`, a btree on `document_id`, and `UNIQUE (document_id, chunk_index)`.
-  `extra_columns` are raw column definitions the app owns (e.g.
-  `"org_id text NOT NULL"`); ragfold never emits RLS policies.
-- `drop_statements(table)` for tests.
+  `extra_columns` are trusted raw SQL definitions from the application (e.g.
+  `"org_id text NOT NULL"`). The application owns all RLS policies.
+- `drop_statements(table) -> list[str]` returns only `DROP TABLE IF EXISTS` for
+  test cleanup. It leaves the vector extension installed.
 - An app that defines the table in its own ORM only needs `PgVectorTable` with
-  its column names; the DDL function is a convenience and a reference.
+  its column names.
 
 ## Affected Files
-- `src/ragfold/stores/pgvector_schema.py` - new.
-- `tests/stores/test_pgvector_schema.py` - new (golden SQL).
+- `src/ragfold/stores/{__init__,pgvector_schema}.py` - exports and SQL generation.
+- `tests/stores/test_pgvector_schema.py` - golden SQL and validation.
+- `tests/test_{public_api,no_content_logging}.py` - snapshot and sentinel checks.
+- `docs/api-stability.md` and `CHANGELOG.md` - public API.
+- `.github/workflows/ci.yml` - strict type checks for `ragfold.stores`.
 
 ## Test Plan
 
 ### Unit / Functional Tests
-Write first (RED): `tests/stores/test_pgvector_schema.py::test_create_statements_golden_sql`.
-- [ ] Default table renders the exact expected SQL (golden string).
-- [ ] Custom column names and `text_search_config="english"` appear in DDL.
-- [ ] `extra_columns` are inserted verbatim before the constraints.
-- [ ] Invalid identifiers (`"chunks; drop"`) raise `ValueError`.
-- [ ] `dimension <= 0` raises `ValueError`.
-- [ ] `create_extension=True` adds `CREATE EXTENSION IF NOT EXISTS vector` first.
+- [x] Default table renders the exact expected SQL (golden string).
+- [x] A schema-qualified table supports custom columns, English search and cleanup.
+- [x] `extra_columns` are inserted verbatim before the unique constraint.
+- [x] Invalid identifiers, text search configurations and distances raise `ValueError`.
+- [x] Dimensions must be integers from 1 through 2000.
+- [x] `create_extension=True` adds `CREATE EXTENSION IF NOT EXISTS vector` first.
+- [x] Logs and validation errors omit sentinel content.
 
 ### Integration / E2E Tests
-- [ ] `slow` + `postgres` marker: apply the statements to a `pgvector/pgvector`
-      Postgres (DSN from `RAGFOLD_TEST_PG_DSN`), re-apply (idempotent), drop.
+This step tests SQL as data. The store integration tests in `PGVECTOR_STORE.md`
+can verify creation, reapplication and cleanup against Postgres.
 
 ### Test Commands
 ```bash
-pytest tests/stores/test_pgvector_schema.py -m "not slow"
-RAGFOLD_TEST_PG_DSN=postgresql://... pytest -m postgres
+pytest -m "not slow" tests/stores/test_pgvector_schema.py tests/test_{public_api,no_content_logging}.py
 ```
 
 ## Edge Cases

@@ -1,9 +1,9 @@
 # API stability
 
 The public Python API consists of the names in `__all__` in `ragfold`,
-`ragfold.engines`, `ragfold.evaluation` and `ragfold.rerankers`. Import each
-name from the module that exports it. Modules beginning with an underscore
-are private. Other importable names may change without warning.
+`ragfold.engines`, `ragfold.evaluation`, `ragfold.rerankers` and `ragfold.stores`.
+Import each name from the module that exports it. Modules beginning with an
+underscore are private. Other importable names may change without warning.
 
 `ragfold.__version__` reports the installed distribution version. A source
 checkout without distribution metadata reports `0+unknown`.

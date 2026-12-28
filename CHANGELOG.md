@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.stores` exports `PgVectorTable`, `create_statements` and `drop_statements`.
+  Applications can generate pgvector table and index SQL for their own migrations
+  without installing a database driver.
 - `ragfold.Embedder` and `ragfold.CallableEmbedder` support caller-provided
   async embeddings for queries and documents with ordered batching, bounded
   concurrency and vector shape checks.
