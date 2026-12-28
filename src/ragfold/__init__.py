@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib import metadata as _metadata
 
+from ragfold.embeddings import CallableEmbedder, Embedder
 from ragfold.engines.base import (
     DocumentChunk,
     EngineCapabilities,
@@ -18,8 +19,10 @@ from ragfold.fusion_tuning import TuneResult, tune_rrf_weights
 from ragfold.preprocessing import Chunk, MarkdownChunker
 
 __all__ = [
+    "CallableEmbedder",
     "Chunk",
     "DocumentChunk",
+    "Embedder",
     "EngineCapabilities",
     "EngineRouter",
     "MarkdownChunker",

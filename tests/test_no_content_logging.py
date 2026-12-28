@@ -4,11 +4,11 @@ import ast
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from ragfold import MarkdownChunker
+from ragfold import CallableEmbedder, MarkdownChunker
 from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEngine, TextRagEngine
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
@@ -55,6 +55,31 @@ async def test_router_and_stores_never_log_or_raise_with_content(sentinel: str) 
     with pytest.raises(ValueError, match="dimension") as query:
         store.query([1.0, 0.0])
     assert sentinel not in str(query.value)
+
+
+@pytest.mark.asyncio
+async def test_embedder_never_logs_or_copies_content(
+    sentinel: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    vector = [12345.625]
+    encode = AsyncMock(return_value=[vector])
+    embedder = CallableEmbedder(encode, model=sentinel, dimension=1)
+    assert await embedder.embed([sentinel], input_type="query") == [vector]
+
+    for result, message in [([vector], "count.*2.*1"), ([vector, vector * 3], "dimension.*1.*3")]:
+        encode.return_value = result
+        with pytest.raises(ValueError, match=message) as error:
+            await embedder.embed([sentinel, sentinel], input_type="document")
+        assert sentinel not in str(error.value)
+        assert str(vector[0]) not in str(error.value)
+
+    failure = RuntimeError(sentinel)
+    encode.side_effect = failure
+    with pytest.raises(RuntimeError) as raised:
+        await embedder.embed([sentinel], input_type="query")
+    assert raised.value is failure
+    for record in caplog.records:
+        assert str(vector[0]) not in repr(vars(record))
 
 
 @pytest.mark.asyncio

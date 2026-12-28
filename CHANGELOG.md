@@ -13,6 +13,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
   counter. Install `ragfold[chunking]` to use it. The public `ragfold.Chunk`
   carries a stable ID, character offsets, heading path and normalized SHA-256
   hash. The dependency-free `RecursiveChunker` also supplies IDs and hashes.
+- `ragfold.Embedder` and `ragfold.CallableEmbedder` support caller-provided
+  async embeddings for queries and documents with ordered batching, bounded
+  concurrency and vector shape checks.
 - Public export snapshots, strict type checks and Python 3.13 CI coverage.
 - Cross-engine hybrid retrieval with Reciprocal Rank Fusion: pure
   `ragfold.fusion.reciprocal_rank_fusion(rankings, *, k=60, weights=None)`
