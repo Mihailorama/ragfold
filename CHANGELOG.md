@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.Retriever` searches an existing store by vector, text or hybrid
+  ranking, with optional async reranking and citation metadata.
+  `ragfold.StoreEngine` adapts it for `EngineRouter` comparisons.
 - `ragfold.stores` exports `StoredChunk`, `ScoredChunk`, the async `VectorStore`,
   `TextSearchStore` and `HybridSearchStore` protocols, and `InMemoryVectorStore`.
   It supports chunk replacement, hash and model lookup, deletion, metadata
