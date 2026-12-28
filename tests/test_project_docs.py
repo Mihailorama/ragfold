@@ -44,8 +44,8 @@ def test_ci_matrix_is_light_and_cross_platform():
     assert "ubuntu-latest" in ci
     assert "macos-latest" in ci
     assert "windows-latest" in ci
-    assert '"3.10"' in ci
-    assert '"3.11"' in ci
-    assert '"3.12"' in ci
+    matrix = next(line for line in ci.splitlines() if "python-version: [" in line)
+    for version in ("3.10", "3.11", "3.12", "3.13"):
+        assert f'"{version}"' in matrix
     assert 'pip install -e ".[dev]"' in ci
     assert 'pytest -m "not slow"' in ci

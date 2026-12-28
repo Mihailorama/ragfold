@@ -90,15 +90,17 @@ credentials, and runtime are configured.
 | `wemm` | torch + transformers + pillow | You want the WeMM-Embedding unified multimodal embedder (Apache-2.0, weights from Hugging Face) |
 | `lightrag` | LightRAG package | You want HKUDS LightRAG as a gated framework retriever |
 | `rag-anything` | RAG-Anything package | You want multimodal document RAG experiments |
-| `agentic-file-search` | source-installed agentic search package | You want tool-using document search |
-| `adaptive-chunking` | adaptive chunking source/package | You want per-document chunking strategy selection |
 | `headroom` | Headroom compression package | You want context compression after retrieval |
 | `cocoindex` | CocoIndex package | You want incremental indexing/corpus preparation |
-| `promptfoo` | Promptfoo package | You want benchmark export for LLM/RAG eval workflows |
-| `faiss`, `qdrant`, `chroma`, `pgvector` | vector-store clients | You need persistent or accelerated vector search |
+| `faiss`, `qdrant`, `chroma` | vector-store clients | You need persistent or accelerated vector search |
+| `pgvector` | `pgvector` only | You supply your own PostgreSQL driver |
 | `llamaindex`, `haystack`, `txtai` | framework clients | You want thin wrappers over existing retrievers |
 | `mcp` | MCP SDK | You want to expose ragfold to AI agents over the Model Context Protocol (`ragfold-mcp`) |
 | `dev` | pytest, ruff, mypy | Local development and CI |
+
+The deprecated extras `pixelrag`, `dse`, `adaptive-chunking`, `agentic-file-search`,
+`evaluation` and `promptfoo` install nothing and remain available for one release.
+Install any external tools separately. Promptfoo export is built in.
 
 Examples:
 
@@ -106,10 +108,12 @@ Examples:
 pip install ragfold
 pip install "ragfold[bm25,sentence-transformers,faiss]"
 pip install "ragfold[openai,cohere,voyage]"
-pip install "ragfold[lightrag,rag-anything,adaptive-chunking,headroom]"
+pip install "ragfold[lightrag,rag-anything,headroom]"
 ```
 
 ## Python API
+
+See the [API stability and deprecation policy](docs/api-stability.md) for supported imports.
 
 ```python
 import asyncio

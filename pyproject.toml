@@ -28,6 +28,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Text Processing :: Indexing",
 ]
@@ -78,7 +79,6 @@ chroma = [
     "chromadb>=0.5",
 ]
 pgvector = [
-    "psycopg[binary]>=3.1",
     "pgvector>=0.2",
 ]
 llamaindex = [
@@ -108,9 +108,7 @@ cocoindex = [
 agentic-file-search = [
     # The upstream project is currently expected as a source install.
 ]
-promptfoo = [
-    "promptfoo>=0.1",
-]
+promptfoo = []
 rerank-cross-encoder = [
     "sentence-transformers>=3.0",
 ]
@@ -131,7 +129,7 @@ dev = [
     "ragfold[test]",
 ]
 all = [
-    "ragfold[bm25,sentence-transformers,openai,cohere,voyage,colpali,colqwen2,faiss,qdrant,chroma,pgvector,llamaindex,haystack,txtai,lightrag,rag-anything,adaptive-chunking,headroom,cocoindex,agentic-file-search,promptfoo,rerank-cross-encoder,rerank-cohere,mcp,evaluation]",
+    "ragfold[bm25,sentence-transformers,openai,cohere,voyage,colpali,colqwen2,pixelrag,dse,wemm,faiss,qdrant,chroma,pgvector,llamaindex,haystack,txtai,lightrag,rag-anything,adaptive-chunking,headroom,cocoindex,agentic-file-search,promptfoo,rerank-cross-encoder,rerank-cohere,mcp,evaluation]",
 ]
 
 [project.urls]
