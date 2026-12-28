@@ -3,6 +3,7 @@
 import ast
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -13,8 +14,9 @@ from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEng
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
 from ragfold.preprocessing import AdaptiveChunker, RecursiveChunker
-from ragfold.stores import PgVectorTable, create_statements
-from ragfold.vectorstores import InMemoryVectorStore, VectorRecord
+from ragfold.stores import InMemoryVectorStore, PgVectorTable, StoredChunk, create_statements
+from ragfold.vectorstores import InMemoryVectorStore as LegacyVectorStore
+from ragfold.vectorstores import VectorRecord
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +49,7 @@ async def test_router_and_stores_never_log_or_raise_with_content(sentinel: str) 
         reciprocal_rank_fusion([single.passages], weights=[])
     assert sentinel not in str(weights.value)
 
-    store = InMemoryVectorStore()
+    store = LegacyVectorStore()
     store.add([VectorRecord("doc", [1.0], sentinel, metadata)])
     assert store.query([1.0])[0].text == sentinel
     with pytest.raises(ValueError, match="dimension") as add:
@@ -65,6 +67,35 @@ def test_pgvector_schema_never_logs_or_raises_with_content(sentinel: str) -> Non
     with pytest.raises(ValueError) as error:
         PgVectorTable("chunks", 3, text_search_config=sentinel)
     assert sentinel not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_async_store_never_logs_or_raises_with_content(
+    sentinel: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = InMemoryVectorStore()
+    vector = [12345.625]
+    metadata = {"source": sentinel}
+    chunk = StoredChunk("a", "doc", 0, sentinel, vector, "hash", sentinel, metadata)
+    await store.upsert([chunk])
+    assert await store.chunk_hashes("doc") == {"a": ("hash", sentinel)}
+    for hits in (
+        await store.search_vector(vector, top_k=1, filter=metadata),
+        await store.search_text(sentinel, top_k=1, filter=metadata),
+        await store.search_hybrid(sentinel, vector, top_k=1, filter=metadata),
+    ):
+        assert hits[0].text == hits[0].metadata["source"] == sentinel
+
+    with pytest.raises(ValueError, match="dimension") as upsert:
+        await store.upsert([replace(chunk, vector=vector * 2)])
+    with pytest.raises(ValueError, match="dimension") as search:
+        await store.search_hybrid(sentinel, vector * 2, top_k=1, filter=metadata)
+    for error in (upsert, search):
+        assert sentinel not in str(error.value)
+        assert str(vector[0]) not in str(error.value)
+    assert await store.delete_documents(["doc"]) == 1
+    for record in caplog.records:
+        assert str(vector[0]) not in repr(vars(record))
 
 
 @pytest.mark.asyncio

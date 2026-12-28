@@ -5,21 +5,67 @@ from __future__ import annotations
 import importlib.util
 import os
 import time
+from hashlib import sha256
 from typing import Any, Protocol
 
 from ragfold.engines.base import (
     CorpusInput,
+    DocumentChunk,
     EngineCapabilities,
     RagEngine,
     RetrievalResult,
     RetrievedPassage,
     normalize_corpus,
 )
-from ragfold.vectorstores import InMemoryVectorStore, VectorRecord, VectorStore
+from ragfold.stores import InMemoryVectorStore, ScoredChunk, StoredChunk, VectorStore
+from ragfold.stores._legacy import VectorRecord
+from ragfold.stores._legacy import VectorStore as LegacyVectorStore
 
 
 class Embedder(Protocol):
     def encode(self, texts: list[str]) -> list[list[float]]: ...
+
+
+async def _search_vectors(
+    store: VectorStore | LegacyVectorStore,
+    model: Embedder,
+    model_name: str,
+    chunks: list[DocumentChunk],
+    query: str,
+    top_k: int,
+) -> list[RetrievedPassage]:
+    vectors = model.encode([c.text for c in chunks])
+    query_vector = list(model.encode([query])[0])
+    pairs = zip(chunks, vectors, strict=True)
+    matches: list[ScoredChunk] | list[VectorRecord]
+    if isinstance(store, VectorStore):
+        if isinstance(store, InMemoryVectorStore):
+            await store.clear()
+        await store.upsert(
+            [
+                StoredChunk(
+                    id=c.id,
+                    document_id=c.metadata.get("source_document_id", c.id),
+                    chunk_index=c.metadata.get("chunk_index", 0),
+                    text=c.text,
+                    vector=list(vector),
+                    content_hash=sha256(c.text.encode()).hexdigest(),
+                    embedding_model=model_name,
+                    metadata=c.metadata,
+                )
+                for c, vector in pairs
+            ]
+        )
+        matches = await store.search_vector(query_vector, top_k=top_k)
+    else:
+        if hasattr(store, "clear"):
+            store.clear()
+        store.add([VectorRecord(c.id, list(vector), c.text, c.metadata) for c, vector in pairs])
+        matches = store.query(query_vector, top_k=top_k)
+    return [
+        RetrievedPassage(hit.id, hit.text, hit.score, rank, hit.metadata)
+        for rank, hit in enumerate[ScoredChunk | VectorRecord](matches, start=1)
+    ]
 
 
 class _DenseVectorEngine(RagEngine):
@@ -29,10 +75,10 @@ class _DenseVectorEngine(RagEngine):
     def __init__(
         self,
         model: Embedder | None = None,
-        vector_store: VectorStore | None = None,
+        vector_store: VectorStore | LegacyVectorStore | None = None,
     ) -> None:
         self.model = model
-        self.vector_store = vector_store or InMemoryVectorStore()
+        self.vector_store = vector_store if vector_store is not None else InMemoryVectorStore()
 
     @property
     def name(self) -> str:
@@ -71,36 +117,9 @@ class _DenseVectorEngine(RagEngine):
         **kwargs: Any,
     ) -> RetrievalResult:
         start = time.perf_counter()
-        model = self._get_model()
-        chunks = normalize_corpus(corpus)
-        texts = [chunk.text for chunk in chunks]
-        doc_vectors = model.encode(texts)
-        query_vector = model.encode([query])[0]
-
-        if hasattr(self.vector_store, "clear"):
-            self.vector_store.clear()  # type: ignore[attr-defined]
-        self.vector_store.add(
-            [
-                VectorRecord(
-                    id=chunk.id,
-                    vector=list(vector),
-                    text=chunk.text,
-                    metadata=chunk.metadata,
-                )
-                for chunk, vector in zip(chunks, doc_vectors, strict=True)
-            ]
+        passages = await _search_vectors(
+            self.vector_store, self._get_model(), self.name, normalize_corpus(corpus), query, top_k
         )
-        matches = self.vector_store.query(list(query_vector), top_k=top_k)
-        passages = [
-            RetrievedPassage(
-                document_id=match.id,
-                text=match.text,
-                score=match.score,
-                rank=rank,
-                metadata=match.metadata,
-            )
-            for rank, match in enumerate(matches, start=1)
-        ]
         return RetrievalResult(
             engine_name=self.name,
             query=query,

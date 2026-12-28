@@ -1,5 +1,9 @@
+from importlib import reload
+
 import pytest
 
+from ragfold import vectorstores
+from ragfold.engines import SentenceTransformersEngine
 from ragfold.vectorstores import (
     ChromaVectorStore,
     FaissVectorStore,
@@ -10,7 +14,23 @@ from ragfold.vectorstores import (
 )
 
 
-def test_in_memory_vector_store_returns_cosine_nearest_records():
+def test_legacy_import_warns_with_migration_path() -> None:
+    with pytest.warns(DeprecationWarning, match=r"ragfold\.stores.*0\.4"):
+        reload(vectorstores)
+
+
+async def test_dense_engine_still_accepts_sync_stores() -> None:
+    class Model:
+        def encode(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0] for _ in texts]
+
+    store = InMemoryVectorStore()
+    engine = SentenceTransformersEngine(model=Model(), vector_store=store)
+    result = await engine.retrieve(["first"], "query")
+    assert result.passages[0].text == store.query([1.0])[0].text == "first"
+
+
+def test_in_memory_vector_store_returns_cosine_nearest_records() -> None:
     store = InMemoryVectorStore()
     store.add(
         [
@@ -25,7 +45,7 @@ def test_in_memory_vector_store_returns_cosine_nearest_records():
     assert matches[0].score > matches[1].score
 
 
-def test_in_memory_vector_store_rejects_dimension_mismatch():
+def test_in_memory_vector_store_rejects_dimension_mismatch() -> None:
     store = InMemoryVectorStore()
     store.add([VectorRecord(id="a", vector=[1.0, 0.0], text="alpha")])
 
@@ -33,7 +53,7 @@ def test_in_memory_vector_store_rejects_dimension_mismatch():
         store.query([1.0, 0.0, 0.0], top_k=1)
 
 
-def test_optional_vector_stores_are_gated_and_constructible():
+def test_optional_vector_stores_are_gated_and_constructible() -> None:
     stores = [FaissVectorStore(), QdrantVectorStore(), ChromaVectorStore(), PGVectorStore()]
 
     for store in stores:

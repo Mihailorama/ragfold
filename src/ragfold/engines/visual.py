@@ -11,10 +11,10 @@ from ragfold.engines.base import (
     EngineCapabilities,
     RagEngine,
     RetrievalResult,
-    RetrievedPassage,
     normalize_corpus,
 )
-from ragfold.vectorstores import InMemoryVectorStore, VectorRecord
+from ragfold.engines.dense import _search_vectors
+from ragfold.stores import InMemoryVectorStore
 
 
 class VisualEmbedder(Protocol):
@@ -61,32 +61,9 @@ class ColPaliEngine(RagEngine):
             )
 
         start = time.perf_counter()
-        chunks = normalize_corpus(corpus)
-        doc_vectors = self.embedder.encode([chunk.text for chunk in chunks])
-        query_vector = self.embedder.encode([query])[0]
-        store = InMemoryVectorStore()
-        store.add(
-            [
-                VectorRecord(
-                    id=chunk.id,
-                    vector=list(vector),
-                    text=chunk.text,
-                    metadata=chunk.metadata,
-                )
-                for chunk, vector in zip(chunks, doc_vectors, strict=True)
-            ]
+        passages = await _search_vectors(
+            InMemoryVectorStore(), self.embedder, self.name, normalize_corpus(corpus), query, top_k
         )
-        matches = store.query(list(query_vector), top_k=top_k)
-        passages = [
-            RetrievedPassage(
-                document_id=match.id,
-                text=match.text,
-                score=match.score,
-                rank=rank,
-                metadata=match.metadata,
-            )
-            for rank, match in enumerate(matches, start=1)
-        ]
         return RetrievalResult(
             engine_name=self.name,
             query=query,
