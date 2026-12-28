@@ -62,10 +62,13 @@ PUBLIC_API = {
     "ragfold.stores": {
         "HybridSearchStore",
         "InMemoryVectorStore",
+        "PgVectorTable",
         "ScoredChunk",
         "StoredChunk",
         "TextSearchStore",
         "VectorStore",
+        "create_statements",
+        "drop_statements",
     },
 }
 
