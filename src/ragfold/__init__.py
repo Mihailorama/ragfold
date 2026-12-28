@@ -15,11 +15,14 @@ from ragfold.engines.base import (
 from ragfold.engines.router import EngineRouter
 from ragfold.fusion import reciprocal_rank_fusion
 from ragfold.fusion_tuning import TuneResult, tune_rrf_weights
+from ragfold.preprocessing import Chunk, MarkdownChunker
 
 __all__ = [
+    "Chunk",
     "DocumentChunk",
     "EngineCapabilities",
     "EngineRouter",
+    "MarkdownChunker",
     "RagAnswer",
     "RagEngine",
     "RetrievedPassage",
