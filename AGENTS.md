@@ -30,6 +30,9 @@ moves an issue to Done.
 - PEP 8, 4-space indentation, type hints on public APIs.
 - Keep default dependencies empty.
 - Use async engine APIs for retrieval work.
+- Keep logs and exception messages free of document, chunk, query and answer text,
+  vectors and metadata values. Use only IDs, counts, dimensions and hashes.
+  Extend `tests/test_no_content_logging.py` for each new stage.
 
 ## TDD Workflow
 

@@ -1,6 +1,6 @@
 ---
 purpose: "Non-negotiable engineering rules for AI and humans working in ragfold"
-updated: "2026-06-20"
+updated: "2026-12-28"
 ---
 
 # Golden Rules
@@ -26,6 +26,17 @@ when requested by the task; remote pushes are not.
 
 `RagEngine` -> `RetrievalResult` / `RagAnswer` is the public surface. Extend it
 carefully and keep backward compatibility.
+
+## Rule: No Content in Logs
+
+Use only IDs, counts, dimensions and hashes in logs and error messages. Never
+include document, chunk, query or answer text, vectors or metadata values.
+Do not copy exception messages from injected callables into diagnostics.
+
+Use `logging.getLogger(__name__)` under `ragfold.<module>` and leave handler
+configuration to the application. Only `cli.py` may print user-facing output.
+Extend `tests/test_no_content_logging.py` with success and error paths for
+each new stage that handles content.
 
 ## Rule: Keep CI Light
 

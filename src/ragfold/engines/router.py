@@ -289,7 +289,7 @@ class EngineRouter:
                     batch.results.append(result)
                     batch.succeeded += 1
                 except Exception as exc:
-                    batch.errors[query_id] = str(exc)
+                    batch.errors[query_id] = type(exc).__name__
                     batch.failed += 1
 
         await asyncio.gather(*[_one(idx, query) for idx, query in enumerate(queries)])
