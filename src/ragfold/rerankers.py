@@ -8,6 +8,8 @@ from abc import ABC, abstractmethod
 
 from ragfold.engines.base import RetrievedPassage
 
+__all__ = ["BaseReranker", "CohereReranker", "CrossEncoderReranker"]
+
 
 class BaseReranker(ABC):
     @abstractmethod

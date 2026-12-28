@@ -11,7 +11,7 @@ never score worse than the unweighted baseline.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,7 +21,7 @@ from ragfold.evaluation import metrics
 
 QueryInput = Mapping[str, Any]
 
-_METRICS = {
+_METRICS: dict[str, Callable[[Sequence[str], Sequence[str], int], float]] = {
     "ndcg": lambda pred, ref, k: metrics.ndcg_at_k(pred, ref, k),
     "recall": lambda pred, ref, k: metrics.recall_at_k(pred, ref, k),
     "precision": lambda pred, ref, k: metrics.precision_at_k(pred, ref, k),

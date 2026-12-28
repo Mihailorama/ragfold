@@ -3,12 +3,13 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project follows semantic versioning once published.
+and the [API stability policy](docs/api-stability.md) describes versioning and deprecations.
 
 ## [Unreleased]
 
 ### Added
 
+- Public export snapshots, strict type checks and Python 3.13 CI coverage.
 - Cross-engine hybrid retrieval with Reciprocal Rank Fusion: pure
   `ragfold.fusion.reciprocal_rank_fusion(rankings, *, k=60, weights=None)`
   (deterministic, stdlib-only, with an explainable per-engine contribution and
@@ -45,7 +46,19 @@ and this project follows semantic versioning once published.
 
 ### Changed
 
+- `ragfold.__version__` reads the installed distribution version.
+- `ragfold[pgvector]` no longer installs `psycopg[binary]`. Install your
+  PostgreSQL driver separately.
+- `ragfold[all]` now includes every non-development extra, including `wemm`
+  and its Torch, Transformers and Pillow dependencies.
 - Replaced placeholder README with docfold-grade package documentation.
+
+### Deprecated
+
+- `pixelrag`, `dse`, `adaptive-chunking`, `agentic-file-search`, `evaluation`
+  and `promptfoo` remain as empty extras for one release before removal.
+  Drop them from install commands. Promptfoo export works without the PyPI
+  wrapper, which is no longer installed.
 
 ### Fixed
 

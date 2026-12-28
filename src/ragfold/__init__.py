@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from importlib import metadata as _metadata
+
 from ragfold.engines.base import (
     DocumentChunk,
     EngineCapabilities,
@@ -27,4 +29,7 @@ __all__ = [
     "tune_rrf_weights",
 ]
 
-__version__ = "0.1.0"
+try:
+    __version__ = _metadata.version("ragfold")
+except _metadata.PackageNotFoundError:  # Source checkout without an installed distribution.
+    __version__ = "0+unknown"
