@@ -33,5 +33,6 @@ ragfold compare examples/corpus.json examples/queries.json
    without GPU, network, API keys, external services, or model downloads.
 5. Metrics take predicted value first and reference value second; higher is
    better, with costs reported separately.
+6. No content in logs or exception messages. Use only IDs, counts, dimensions and hashes.
 
 Full rules: `docs/conventions/golden-rules.md`.

@@ -61,7 +61,11 @@ class _InjectedClientEngine(RagEngine):
 
         start = time.perf_counter()
         raw_result = await self._call_client(corpus=corpus, query=query, top_k=top_k, **kwargs)
-        result = self._normalize_result(raw_result, query=query)
+        try:
+            result = self._normalize_result(raw_result, query=query)
+        except ValueError:
+            # Numeric conversion errors can quote the original client output.
+            raise ValueError(f"Invalid result from engine '{self.name}'.") from None
         if result.processing_time_ms == 0:
             result.processing_time_ms = int((time.perf_counter() - start) * 1000)
         return result

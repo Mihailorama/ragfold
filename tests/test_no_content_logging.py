@@ -1,0 +1,90 @@
+"""Extend these checks whenever a new stage handles user content."""
+
+import ast
+import logging
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEngine, TextRagEngine
+from ragfold.engines._text import rank_passages
+from ragfold.fusion import reciprocal_rank_fusion
+from ragfold.preprocessing import AdaptiveChunker, RecursiveChunker
+from ragfold.vectorstores import InMemoryVectorStore, VectorRecord
+
+
+@pytest.fixture(autouse=True)
+def check_logs(caplog: pytest.LogCaptureFixture, sentinel: str) -> Iterator[None]:
+    caplog.set_level(logging.DEBUG)
+    yield
+    for record in caplog.get_records("call"):
+        assert sentinel not in record.getMessage()
+        assert sentinel not in repr(vars(record))  # Includes arguments and structured fields.
+
+
+@pytest.mark.asyncio
+async def test_router_and_stores_never_log_or_raise_with_content(sentinel: str) -> None:
+    metadata = {"source": sentinel}
+    chunk = DocumentChunk("doc", sentinel, metadata)
+    router = EngineRouter(
+        [TextRagEngine(), BM25Engine()], chunker=AdaptiveChunker(RecursiveChunker())
+    )
+    single = await router.retrieve([chunk], sentinel)
+    hybrid = await router.retrieve_hybrid([chunk], sentinel, engines=["text-rag", "bm25"])
+    compared = await router.compare([chunk], [{"query": sentinel, "metadata": metadata}])
+    for result in (single, hybrid, compared["text-rag"][0], compared["bm25"][0]):
+        assert result.query == result.passages[0].text == sentinel
+        assert result.passages[0].metadata["source"] == sentinel
+
+    with pytest.raises(ValueError) as scores:
+        rank_passages([chunk], [], top_k=1)
+    assert sentinel not in str(scores.value)
+    with pytest.raises(ValueError, match="weights") as weights:
+        reciprocal_rank_fusion([single.passages], weights=[])
+    assert sentinel not in str(weights.value)
+
+    store = InMemoryVectorStore()
+    store.add([VectorRecord("doc", [1.0], sentinel, metadata)])
+    assert store.query([1.0])[0].text == sentinel
+    with pytest.raises(ValueError, match="dimension") as add:
+        store.add([VectorRecord("other", [1.0, 0.0], sentinel, metadata)])
+    assert sentinel not in str(add.value)
+    with pytest.raises(ValueError, match="dimension") as query:
+        store.query([1.0, 0.0])
+    assert sentinel not in str(query.value)
+
+
+@pytest.mark.asyncio
+async def test_invalid_client_result_never_echoes_content(sentinel: str) -> None:
+    client = Mock()
+    client.retrieve.return_value = {"answer": sentinel, "confidence": sentinel}
+    with pytest.raises(ValueError) as error:
+        await LightRAGEngine(client).retrieve([sentinel], sentinel)
+    assert sentinel not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_batch_does_not_copy_client_exception_text(sentinel: str) -> None:
+    client = Mock()
+    failure = ValueError(sentinel)
+    client.retrieve.side_effect = failure
+    router = EngineRouter([LightRAGEngine(client)])
+    with pytest.raises(ValueError) as error:
+        await router.retrieve([sentinel], sentinel)
+    assert error.value is failure
+
+    batch = await router.process_batch([sentinel], [sentinel])
+    assert batch.failed == 1
+    assert sentinel not in batch.errors["q1"]
+
+
+def test_no_print_outside_cli() -> None:
+    package = Path(__file__).resolve().parents[1] / "src" / "ragfold"
+    for path in package.rglob("*.py"):
+        if path == package / "cli.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert node.func.id != "print", f"{path}:{node.lineno}"
