@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib import metadata as _metadata
 
+from ragfold.embeddings import CallableEmbedder, Embedder
 from ragfold.engines.base import (
     DocumentChunk,
     EngineCapabilities,
@@ -17,7 +18,9 @@ from ragfold.fusion import reciprocal_rank_fusion
 from ragfold.fusion_tuning import TuneResult, tune_rrf_weights
 
 __all__ = [
+    "CallableEmbedder",
     "DocumentChunk",
+    "Embedder",
     "EngineCapabilities",
     "EngineRouter",
     "RagAnswer",
