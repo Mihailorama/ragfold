@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.stores` exports `PgVectorTable`, `create_statements` and `drop_statements`.
+  Applications can generate pgvector table and index SQL for their own migrations
+  without installing a database driver.
 - Public export snapshots, strict type checks and Python 3.13 CI coverage.
 - Cross-engine hybrid retrieval with Reciprocal Rank Fusion: pure
   `ragfold.fusion.reciprocal_rank_fusion(rankings, *, k=60, weights=None)`

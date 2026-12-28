@@ -56,7 +56,7 @@ jobs:
           python -m pip install mypy build twine
           mypy --strict --follow-imports=silent \
             src/ragfold/{__init__,fusion,fusion_tuning,rerankers}.py \
-            src/ragfold/engines/{__init__,base,router}.py src/ragfold/evaluation
+            src/ragfold/engines/{__init__,base,router}.py src/ragfold/evaluation src/ragfold/stores
 
       - name: Check distributions and type-check a wheel consumer
         run: |
