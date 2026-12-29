@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from ragfold import CallableEmbedder, Retriever, StoreEngine
+from ragfold import CallableEmbedder, MarkdownChunker, Retriever, StoreEngine
 from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEngine, TextRagEngine
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
@@ -179,6 +179,22 @@ async def test_batch_does_not_copy_client_exception_text(sentinel: str) -> None:
     batch = await router.process_batch([sentinel], [sentinel])
     assert batch.failed == 1
     assert sentinel not in batch.errors["q1"]
+
+
+def test_markdown_chunker_never_logs_or_raises_with_content(sentinel: str) -> None:
+    chunker = MarkdownChunker()
+    if not chunker.is_available():
+        pytest.skip("requires ragfold[chunking]")
+    text = f"# {sentinel}\n\n{sentinel}"
+    assert sentinel in chunker.chunk(text)[0].text
+
+    def fail(value: str) -> int:
+        raise ValueError(sentinel)
+
+    with pytest.raises(ValueError) as error:
+        MarkdownChunker(length_function=fail).chunk(text)
+    assert sentinel not in str(error.value)
+    assert error.value.__suppress_context__
 
 
 def test_no_print_outside_cli() -> None:

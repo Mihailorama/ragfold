@@ -96,6 +96,9 @@ lightrag = [
 rag-anything = [
     "raganything>=1.0",
 ]
+chunking = [
+    "langchain-text-splitters>=1.1,<2",
+]
 adaptive-chunking = [
     # Install from the upstream package or source checkout when available.
 ]
@@ -129,7 +132,7 @@ dev = [
     "ragfold[test]",
 ]
 all = [
-    "ragfold[bm25,sentence-transformers,openai,cohere,voyage,colpali,colqwen2,pixelrag,dse,wemm,faiss,qdrant,chroma,pgvector,llamaindex,haystack,txtai,lightrag,rag-anything,adaptive-chunking,headroom,cocoindex,agentic-file-search,promptfoo,rerank-cross-encoder,rerank-cohere,mcp,evaluation]",
+    "ragfold[bm25,sentence-transformers,openai,cohere,voyage,colpali,colqwen2,pixelrag,dse,wemm,faiss,qdrant,chroma,pgvector,llamaindex,haystack,txtai,lightrag,rag-anything,chunking,adaptive-chunking,headroom,cocoindex,agentic-file-search,promptfoo,rerank-cross-encoder,rerank-cohere,mcp,evaluation]",
 ]
 
 [project.urls]
