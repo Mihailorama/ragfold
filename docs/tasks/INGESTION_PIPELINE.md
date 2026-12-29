@@ -1,6 +1,6 @@
 ---
 purpose: "Idempotent ingestion primitives: chunk, hash, embed only what changed, upsert, delete"
-status: "OPEN"
+status: "DONE"
 priority: "P0"
 created: "2026-11-09"
 plane: "RAGFOLD-7"
@@ -14,55 +14,61 @@ re-upload work out what changed. Done naively it re-embeds everything (cost),
 leaves stale chunks behind, or mixes embedding models after a model change.
 
 ## Proposed Solution
-New module `src/ragfold/ingest.py`, stdlib only, composed of the protocols in
-`PRODUCTION_CHUNKING.md`, `EMBEDDERS.md` and `VECTOR_STORES.md`:
+The dependency-free `src/ragfold/ingest.py` uses the existing `Chunker`,
+`Embedder` and `VectorStore` protocols. Import the public API from `ragfold`.
 
 ```python
-report = await ingest_document(
-    document_id, text, *, chunker, embedder, store,
-    metadata=None, force=False,
+from ragfold import IngestReport, delete_document, ingest_document
+
+report: IngestReport = await ingest_document(
+    document_id, text, chunker=chunker, embedder=embedder, store=store,
+    metadata=metadata, force=False,
 )
-removed = await delete_document(document_id, *, store)
+removed = await delete_document(document_id, store=store)
 ```
 
-- Steps: chunk -> `store.chunk_hashes(document_id)` -> classify each chunk as
-  unchanged (same id, hash and `embedder.model`), changed or new -> embed only
-  changed/new with `input_type="document"` -> `store.upsert` -> `store.delete_chunks`
-  for ids no longer produced.
-- `force=True` re-embeds every chunk (embedding-model migration).
-- `IngestReport`: counts only (`chunks_total`, `embedded`, `unchanged`,
-  `deleted`) plus `embedding_model`. No text.
-- Transactions are the caller's: the store already holds the caller's
-  connection, so the app wraps `ingest_document` in its own transaction (and
-  RLS scope). ragfold never commits.
-- Parsing is not here; pass text from docfold or anywhere (`DOCFOLD_PARSE.md`).
-- `metadata` is copied onto every chunk.
+- Pass parsed text from docfold or another source. Each chunk must have a
+  unique ID within the document and a content hash.
+- After chunking, compare each ID, hash and `embedder.model` against
+  `store.chunk_hashes(document_id)`. Embed only new or changed chunks with
+  `input_type="document"`. Call `store.upsert` before `store.delete_chunks`
+  removes obsolete IDs.
+- `IngestReport` contains `chunks_total`, `embedded`, `unchanged`, `deleted`
+  and `embedding_model`.
+- The caller controls the transaction and RLS scope. Ragfold never commits.
+- Each upsert copies offsets, heading path and chunk metadata. Caller
+  `metadata` wins on key conflicts. Unchanged chunks keep their stored metadata.
+  Use `force=True` to re-embed every chunk when only metadata or offsets change.
 
 ## Affected Files
 - `src/ragfold/ingest.py` - new.
 - `src/ragfold/__init__.py` - exports.
-- `tests/test_ingest.py` - new (in-memory store, counting fake embedder).
+- `tests/test_ingest.py`, `tests/test_no_content_logging.py` - in-memory store,
+  counting fake embedder and content checks.
+- `tests/test_public_api.py`, `CHANGELOG.md` - public exports.
 
 ## Test Plan
 
 ### Unit / Functional Tests
-Write first (RED): `tests/test_ingest.py::test_reingesting_unchanged_document_embeds_nothing`.
-- [ ] First ingest embeds every chunk; report counts match.
-- [ ] Re-ingest of identical text: `embedded == 0`, `unchanged == chunks_total`.
-- [ ] Editing one section re-embeds only that section's chunks.
-- [ ] A shorter new version deletes the trailing chunks.
-- [ ] Changing `embedder.model` re-embeds all chunks; `force=True` does too.
-- [ ] `delete_document` removes all chunks and returns the count.
-- [ ] Embedder failure leaves the store unchanged (embedding happens before any write).
-- [ ] Report and exception messages contain no document text (sentinel check).
+The first failing test was `tests/test_ingest.py::test_reingesting_unchanged_document_embeds_nothing`.
+- [x] First ingest embeds every chunk and report counts match.
+- [x] Re-ingesting identical text skips embedding and writes.
+- [x] Edits and additions embed only changed or new chunks.
+- [x] Shorter and empty versions remove obsolete chunks only from that document.
+- [x] Changing `embedder.model` and passing `force=True` each re-embed all chunks.
+- [x] `delete_document` removes all chunks and returns the count.
+- [x] Invalid chunk IDs, missing hashes and malformed vector batches fail before writes.
+- [x] Embedder failure leaves the store unchanged.
+- [x] Stored metadata includes chunk locations and caller metadata.
+- [x] Logs, reports and Ragfold errors contain no document text. Caller exceptions propagate unchanged.
 
 ### Integration / E2E Tests
-- [ ] `postgres`: the same scenarios against `PgVectorStore` inside one transaction,
-      rolled back on embedder failure by the test's own transaction.
+- [ ] Pending `PGVECTOR_STORE.md`. Run the same scenarios against `PgVectorStore`
+      inside a caller transaction with rollback on embedder failure.
 
 ### Test Commands
 ```bash
-pytest tests/test_ingest.py -m "not slow"
+pytest -m "not slow" tests/test_ingest.py tests/test_public_api.py tests/test_no_content_logging.py
 ```
 
 ## Edge Cases
