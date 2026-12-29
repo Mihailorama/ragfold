@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.Retriever` searches an existing store by vector, text or hybrid
+  ranking, with optional async reranking and citation metadata.
+  `ragfold.StoreEngine` adapts it for `EngineRouter` comparisons.
 - `ragfold.MarkdownChunker` splits Markdown by heading and accepts a token
   counter. Install `ragfold[chunking]` to use it. The public `ragfold.Chunk`
   carries a stable ID, character offsets, heading path and normalized SHA-256

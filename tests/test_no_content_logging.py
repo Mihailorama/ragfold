@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from ragfold import CallableEmbedder, MarkdownChunker
+from ragfold import CallableEmbedder, MarkdownChunker, Retriever, StoreEngine
 from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEngine, TextRagEngine
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
@@ -119,6 +119,40 @@ async def test_embedder_never_logs_or_copies_content(
     with pytest.raises(RuntimeError) as raised:
         await embedder.embed([sentinel], input_type="query")
     assert raised.value is failure
+    for record in caplog.records:
+        assert str(vector[0]) not in repr(vars(record))
+
+
+@pytest.mark.asyncio
+async def test_retriever_never_logs_or_copies_content(
+    sentinel: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    vector = [12345.625]
+    metadata = {"source": sentinel}
+    store = InMemoryVectorStore()
+    await store.upsert([StoredChunk("a", "doc", 0, sentinel, vector, "hash", sentinel, metadata)])
+    embedder = CallableEmbedder(AsyncMock(return_value=[vector]), model=sentinel, dimension=1)
+    reranker = Mock()
+    reranker.rerank = AsyncMock(side_effect=lambda query, passages, **kw: passages)
+    retriever = Retriever(store=store, embedder=embedder, reranker=reranker)
+    result = await StoreEngine(retriever).retrieve([sentinel], sentinel, filter=metadata)
+    assert result.passages[0].text == result.passages[0].metadata["source"] == sentinel
+
+    failure = RuntimeError(sentinel)
+    reranker.rerank.side_effect = failure
+    with pytest.raises(RuntimeError) as raised:
+        await retriever.search(sentinel, filter=metadata)
+    assert raised.value is failure
+
+    with pytest.raises(ValueError, match="mode") as invalid:
+        Retriever(store=store, mode=sentinel)  # type: ignore[arg-type]
+    assert sentinel not in str(invalid.value)
+
+    wrong = CallableEmbedder(AsyncMock(return_value=[vector * 2]), model=sentinel, dimension=2)
+    with pytest.raises(ValueError, match="dimension") as error:
+        await Retriever(store=store, embedder=wrong).search(sentinel, filter=metadata)
+    assert sentinel not in str(error.value)
+    assert str(vector[0]) not in str(error.value)
     for record in caplog.records:
         assert str(vector[0]) not in repr(vars(record))
 

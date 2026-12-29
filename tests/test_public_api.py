@@ -20,6 +20,8 @@ PUBLIC_API = {
         "RagEngine",
         "RetrievalResult",
         "RetrievedPassage",
+        "Retriever",
+        "StoreEngine",
         "TuneResult",
         "reciprocal_rank_fusion",
         "tune_rrf_weights",
