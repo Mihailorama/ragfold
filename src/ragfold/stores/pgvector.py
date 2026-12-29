@@ -94,6 +94,9 @@ class PgVectorStore:
     async def _delete(self, column: str, ids: Sequence[str]) -> int:
         if not ids:
             return 0
+        # Identifiers come from PgVectorTable, validated against the SQL identifier
+        # pattern. Values are bound parameters.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query
         tag = await self._conn.execute(
             f"DELETE FROM {self._table.name} WHERE {column} = ANY($1)", ids
         )
