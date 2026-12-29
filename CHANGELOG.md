@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.stores.PgVectorStore` supports chunk upserts, deletion, hash lookup,
+  cosine and full-text search on a caller-owned `ragfold.stores.AsyncConnection`.
+  The caller controls migrations, transactions and row-level security.
 - `ragfold.Retriever` searches an existing store by vector, text or hybrid
   ranking, with optional async reranking and citation metadata.
   `ragfold.StoreEngine` adapts it for `EngineRouter` comparisons.
@@ -63,8 +66,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 ### Changed
 
 - `ragfold.__version__` reads the installed distribution version.
-- `ragfold[pgvector]` no longer installs `psycopg[binary]`. Install your
-  PostgreSQL driver separately.
+- `ragfold[pgvector]` is now empty. It no longer installs `psycopg[binary]`
+  or the `pgvector` Python package. Supply an asyncpg-compatible driver and
+  install either former dependency separately if your application uses it.
 - `ragfold[all]` now includes every non-development extra, including `wemm`
   and its Torch, Transformers and Pillow dependencies.
 - Replaced placeholder README with docfold-grade package documentation.

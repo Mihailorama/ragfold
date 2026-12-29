@@ -8,11 +8,14 @@ from ragfold.stores.base import (
     VectorStore,
 )
 from ragfold.stores.memory import InMemoryVectorStore
+from ragfold.stores.pgvector import AsyncConnection, PgVectorStore
 from ragfold.stores.pgvector_schema import PgVectorTable, create_statements, drop_statements
 
 __all__ = [
+    "AsyncConnection",
     "HybridSearchStore",
     "InMemoryVectorStore",
+    "PgVectorStore",
     "PgVectorTable",
     "ScoredChunk",
     "StoredChunk",

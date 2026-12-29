@@ -64,7 +64,7 @@ credentials, and runtime are configured.
 | Better chunks before retrieval | `RecursiveChunker` or `AdaptiveChunker` |
 | Compress retrieved passages before sending to an LLM | `NoopCompressor` or `HeadroomCompressor` |
 | Already invested in a RAG framework | `llamaindex`, `haystack`, or `txtai` |
-| Need persistent vector search | FAISS, Qdrant, Chroma, or pgvector vector-store extras |
+| Need persistent vector search | `ragfold.stores.PgVectorStore` on your PostgreSQL connection |
 
 ## Why Ragfold
 
@@ -93,7 +93,7 @@ credentials, and runtime are configured.
 | `headroom` | Headroom compression package | You want context compression after retrieval |
 | `cocoindex` | CocoIndex package | You want incremental indexing/corpus preparation |
 | `faiss`, `qdrant`, `chroma` | vector-store clients | You need persistent or accelerated vector search |
-| `pgvector` | `pgvector` only | You supply your own PostgreSQL driver |
+| `pgvector` | Empty compatibility extra | Supply an asyncpg-compatible connection and a [pgvector table](docs/tasks/PGVECTOR_STORE.md) |
 | `llamaindex`, `haystack`, `txtai` | framework clients | You want thin wrappers over existing retrievers |
 | `mcp` | MCP SDK | You want to expose ragfold to AI agents over the Model Context Protocol (`ragfold-mcp`) |
 | `dev` | pytest, ruff, mypy | Local development and CI |

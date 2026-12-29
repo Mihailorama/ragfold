@@ -34,6 +34,13 @@ def test_chunking_is_optional() -> None:
     assert EXTRAS["chunking"] == ["langchain-text-splitters>=1.1,<2"]
 
 
+def test_pgvector_only_needs_a_driver_for_integration_tests() -> None:
+    assert EXTRAS["pgvector"] == []
+    for name, requirements in EXTRAS.items():
+        packages = {Requirement(req).name for req in requirements}
+        assert ("asyncpg" in packages) == (name == "test")
+
+
 def test_github_rag_optional_extras_are_declared() -> None:
     assert {"lightrag", "rag-anything", "headroom", "cocoindex"} <= EXTRAS.keys()
 

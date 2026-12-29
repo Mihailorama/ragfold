@@ -64,8 +64,10 @@ PUBLIC_API = {
     },
     "ragfold.rerankers": {"BaseReranker", "CohereReranker", "CrossEncoderReranker"},
     "ragfold.stores": {
+        "AsyncConnection",
         "HybridSearchStore",
         "InMemoryVectorStore",
+        "PgVectorStore",
         "PgVectorTable",
         "ScoredChunk",
         "StoredChunk",
