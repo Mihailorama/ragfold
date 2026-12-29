@@ -1,6 +1,6 @@
 ---
 purpose: "Async VectorStore protocol for stored chunks, with an in-memory reference store"
-status: "OPEN"
+status: "DONE"
 priority: "P0"
 created: "2026-06-20"
 plane: "RAGFOLD-19"
@@ -17,21 +17,23 @@ plane: "RAGFOLD-19"
 > and `PGVECTOR_HYBRID_SEARCH.md`; Qdrant in `QDRANT_STORE.md`.
 
 ## Problem
-`VectorStore` today is sync (`add`, `query`), keeps only `id/vector/text`, has
-no delete, no filters, no content hash and no embedding-model field. An app
-cannot do idempotent re-ingestion, delete a document, scope a search, or detect
-that chunks were embedded with another model. Every store adapter is a stub.
+The original synchronous `VectorStore` supported `add` and `query`. It lacked
+deletion, filters, content hashes and embedding model IDs. Apps need these
+to re-ingest documents idempotently and scope searches.
 
 ## Proposed Solution
-New module `src/ragfold/stores/` (keep `ragfold.vectorstores` as a re-export
-with a `DeprecationWarning` for one minor release).
+Import the six public names from `ragfold.stores`. The deprecated
+`ragfold.vectorstores` module retains the original synchronous API and gated
+stubs for one minor release. Importing it warns of removal no earlier than 0.4.0.
+The FAISS and Chroma stubs can be removed then.
 
 - `StoredChunk` dataclass: `id`, `document_id`, `chunk_index`, `text`,
   `vector: list[float]`, `content_hash`, `embedding_model`,
   `metadata: dict[str, Any]`.
 - `ScoredChunk`: `StoredChunk` fields without `vector`, plus `score` and
   `scores: dict[str, float]` (per-method breakdown, e.g. `vector`, `text`, `rrf`).
-- `VectorStore` `typing.Protocol`, all methods `async`:
+- All three protocols are `runtime_checkable` with async methods. Searches
+  take a keyword-only `top_k` and default to `filter=None`. `VectorStore` defines
   - `upsert(chunks: Sequence[StoredChunk]) -> None`
   - `delete_documents(document_ids: Sequence[str]) -> int`
   - `delete_chunks(chunk_ids: Sequence[str]) -> int`
@@ -46,42 +48,47 @@ with a `DeprecationWarning` for one minor release).
 - `filter` is equality on metadata keys only (`{"source": "upload"}`). No query
   language. Tenancy is the caller's job (RLS, or a filter key), never a store
   default.
-- `InMemoryVectorStore` implements all three protocols (text search reuses the
-  BM25 scorer from `engines/bm25.py`) and is the CI reference implementation.
-- Remove the `FaissVectorStore` and `ChromaVectorStore` stubs after one
-  deprecation release: no proposal plans real adapters and they mislead users
-  into thinking support exists.
+- `InMemoryVectorStore` validates the full batch before replacing chunks by ID.
+  Both delete methods return the number of chunks removed. Search filters
+  before ranking. Hybrid search fuses up to `top_k` hits each from cosine
+  and pure Python BM25 by chunk ID, then returns at most `top_k` hits with per-method
+  scores and the fused `rrf` score.
+- Dense, WeMM and ColPali benchmarks use the async store by default. They
+  record the engine name as the model ID for their synchronous encoders.
+  Dense and WeMM still accept injected synchronous stores. Async embedder
+  integration and caching remain in `DENSE_ENGINES.md`.
 
 ## Affected Files
 - `src/ragfold/stores/__init__.py`, `stores/base.py`, `stores/memory.py` - new.
-- `src/ragfold/vectorstores.py` - deprecated re-exports.
-- `src/ragfold/engines/dense.py`, `engines/wemm.py`, `engines/visual.py` - move to
-  the async store (see `DENSE_ENGINES.md`).
-- `tests/stores/test_memory_store.py` - new.
+- `src/ragfold/vectorstores.py`, `stores/_legacy.py` - synchronous compatibility.
+- `src/ragfold/engines/{dense,wemm,visual}.py` and their tests in `tests/engines/`.
+- `tests/stores/test_memory_store.py`, `tests/test_no_content_logging.py`.
+- `docs/api-stability.md`, `tests/test_public_api.py`, `CHANGELOG.md` - public exports.
 
 ## Test Plan
 
 ### Unit / Functional Tests
-Write first (RED): `tests/stores/test_memory_store.py::test_upsert_replaces_chunk_with_same_id`.
-- [ ] Upsert of an existing id replaces text, vector, hash and model.
-- [ ] `delete_documents` removes every chunk of the document and returns the count.
-- [ ] `chunk_hashes` returns `(content_hash, embedding_model)` per chunk id.
-- [ ] `search_vector` orders by cosine similarity and respects `top_k` and `filter`.
-- [ ] `search_text` ranks a keyword match first; `search_hybrid` fuses with the
+The first failing test was `tests/stores/test_memory_store.py::test_upsert_replaces_chunk_with_same_id`.
+- [x] Upsert of an existing id replaces text, vector, hash and model.
+- [x] `delete_documents` and `delete_chunks` count only removed chunks.
+- [x] `chunk_hashes` returns `(content_hash, embedding_model)` per chunk id.
+- [x] `search_vector` orders by cosine similarity and respects `top_k` and `filter`.
+- [x] `search_text` ranks a keyword match first; `search_hybrid` fuses with the
       same scores as `ragfold.fusion.reciprocal_rank_fusion` (k=60).
-- [ ] Dimension mismatch on upsert or search raises `ValueError` whose message
+- [x] Dimension mismatch on upsert or search raises `ValueError` whose message
       contains the dimensions but no chunk text.
-- [ ] `InMemoryVectorStore` satisfies `isinstance(store, VectorStore)` and the
+- [x] `InMemoryVectorStore` satisfies `isinstance(store, VectorStore)` and the
       two optional protocols.
-- [ ] Importing `ragfold.vectorstores` emits `DeprecationWarning`.
+- [x] Importing `ragfold.vectorstores` emits `DeprecationWarning`.
+- [x] Success and failure paths keep content and vectors out of logs and errors.
 
 ### Integration / E2E Tests
-- [ ] Existing dense/wemm/visual engine tests stay green on the new store.
+- [x] Existing dense/wemm/visual engine tests stay green on the new store.
 
 ### Test Commands
 ```bash
-pytest tests/stores -m "not slow"
-pytest -m "not slow"
+pytest -m "not slow" tests/stores/test_memory_store.py tests/test_public_api.py \
+  tests/test_no_content_logging.py tests/engines/test_{vectorstores,dense_engines,wemm_engine,registry_and_stubs}.py
 ```
 
 ## Edge Cases

@@ -13,6 +13,13 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
   counter. Install `ragfold[chunking]` to use it. The public `ragfold.Chunk`
   carries a stable ID, character offsets, heading path and normalized SHA-256
   hash. The dependency-free `RecursiveChunker` also supplies IDs and hashes.
+- `ragfold.stores` exports `StoredChunk`, `ScoredChunk`, the async `VectorStore`,
+  `TextSearchStore` and `HybridSearchStore` protocols, and `InMemoryVectorStore`.
+  It supports chunk replacement, hash and model lookup, deletion, metadata
+  filters, cosine search, BM25 and reciprocal rank fusion.
+- `ragfold.stores` exports `PgVectorTable`, `create_statements` and `drop_statements`.
+  Applications can generate pgvector table and index SQL for their own migrations
+  without installing a database driver.
 - `ragfold.Embedder` and `ragfold.CallableEmbedder` support caller-provided
   async embeddings for queries and documents with ordered batching, bounded
   concurrency and vector shape checks.
@@ -39,7 +46,6 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 - Gated dense adapters for sentence-transformers, OpenAI, Cohere Embed, and Voyage.
 - Gated OCR-free visual adapters for ColPali, ColQwen2, PixelRAG, and DSE.
 - Gated `wemm` adapter for WeMM-Embedding (Tencent/WeChat, Apache-2.0): unified multimodal dense retrieval with optional Matryoshka `truncate_dim`.
-- In-memory vector store plus gated FAISS, Qdrant, Chroma, and pgvector adapters.
 - Optional reranker interfaces for cross-encoder and Cohere Rerank.
 - Framework stubs for LlamaIndex, Haystack, and txtai.
 - Gated GitHub RAG fork adapters for LightRAG, RAG-Anything, and agentic-file-search.
@@ -62,6 +68,11 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Deprecated
 
+- `ragfold.vectorstores` still supports synchronous callers and the FAISS,
+  Chroma, Qdrant and pgvector stubs. Importing it emits `DeprecationWarning`.
+  Earliest removal is 0.4.0. Import `InMemoryVectorStore` from `ragfold.stores`,
+  replace `VectorRecord` with `StoredChunk`, and migrate `add` and `query`
+  to `await store.upsert(chunks)` and `await store.search_vector(vector, top_k=n)`.
 - `pixelrag`, `dse`, `adaptive-chunking`, `agentic-file-search`, `evaluation`
   and `promptfoo` remain as empty extras for one release before removal.
   Drop them from install commands. Promptfoo export works without the PyPI

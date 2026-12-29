@@ -4,12 +4,13 @@ import pytest
 
 from ragfold.engines import DEFAULT_ENGINE_NAMES, build_default_router
 from ragfold.engines.wemm import WeMMEmbeddingEngine
+from ragfold.stores import VectorStore
 
 
 class ToyMultimodalEmbedder:
     """Injected stand-in for WeMM: 3-dim vectors, invoice/contract/video axes."""
 
-    def encode(self, texts):
+    def encode(self, texts: list[str]) -> list[list[float]]:
         vectors = []
         for text in texts:
             lower = text.lower()
@@ -24,7 +25,7 @@ class ToyMultimodalEmbedder:
 
 
 @pytest.mark.asyncio
-async def test_wemm_injected_embedder_ranks_and_reports_capabilities():
+async def test_wemm_injected_embedder_ranks_and_reports_capabilities() -> None:
     engine = WeMMEmbeddingEngine(model=ToyMultimodalEmbedder())
     corpus = [
         {"id": "invoice", "text": "Invoice total and payment terms"},
@@ -43,7 +44,7 @@ async def test_wemm_injected_embedder_ranks_and_reports_capabilities():
 
 
 @pytest.mark.asyncio
-async def test_wemm_truncate_dim_slices_matryoshka_vectors():
+async def test_wemm_truncate_dim_slices_matryoshka_vectors() -> None:
     engine = WeMMEmbeddingEngine(model=ToyMultimodalEmbedder(), truncate_dim=1)
     # With only the first (invoice) dimension kept, the contract axis is invisible.
     result = await engine.retrieve(
@@ -51,13 +52,13 @@ async def test_wemm_truncate_dim_slices_matryoshka_vectors():
         "invoice",
         top_k=1,
     )
-    stored_dim = len(result.passages[0].metadata.get("vector", [0]))
-    # The engine records the truncated width it indexed at.
     assert result.metadata.get("truncate_dim") == 1
-    assert stored_dim in (0, 1)
+    assert isinstance(engine.vector_store, VectorStore)
+    assert (await engine.vector_store.search_vector([1.0], top_k=1))[0].id == "invoice"
+    assert "vector" not in result.passages[0].metadata
 
 
-def test_wemm_unavailable_without_model_or_runtime(monkeypatch):
+def test_wemm_unavailable_without_model_or_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "ragfold.engines.wemm.importlib.util.find_spec",
         lambda name: None,
@@ -68,12 +69,12 @@ def test_wemm_unavailable_without_model_or_runtime(monkeypatch):
         engine.ensure_available()
 
 
-def test_wemm_registered_in_default_router():
+def test_wemm_registered_in_default_router() -> None:
     assert "wemm" in DEFAULT_ENGINE_NAMES
     listed = {engine["name"] for engine in build_default_router().list_engines()}
     assert "wemm" in listed
 
 
-def test_wemm_optional_extra_declared():
+def test_wemm_optional_extra_declared() -> None:
     pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
     assert "wemm = [" in pyproject

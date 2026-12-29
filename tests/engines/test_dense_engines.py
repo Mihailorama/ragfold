@@ -6,10 +6,11 @@ from ragfold.engines.dense import (
     SentenceTransformersEngine,
     VoyageEmbedEngine,
 )
+from ragfold.stores import InMemoryVectorStore
 
 
 class ToyEmbedder:
-    def encode(self, texts):
+    def encode(self, texts: list[str]) -> list[list[float]]:
         vectors = []
         for text in texts:
             lower = text.lower()
@@ -21,7 +22,7 @@ class ToyEmbedder:
 
 
 @pytest.mark.asyncio
-async def test_sentence_transformers_engine_uses_injected_embedder():
+async def test_sentence_transformers_engine_uses_injected_embedder() -> None:
     engine = SentenceTransformersEngine(model=ToyEmbedder())
     corpus = [
         {"id": "invoice", "text": "Invoice total and payment terms"},
@@ -35,7 +36,18 @@ async def test_sentence_transformers_engine_uses_injected_embedder():
     assert engine.capabilities.retrieval_method == "dense"
 
 
-def test_saas_dense_engines_are_unavailable_without_injected_clients_or_keys(monkeypatch):
+async def test_dense_engine_indexes_only_the_current_corpus() -> None:
+    store = InMemoryVectorStore()
+    engine = SentenceTransformersEngine(model=ToyEmbedder(), vector_store=store)
+    await engine.retrieve([{"id": "a", "text": "invoice"}], "invoice")
+    assert await store.chunk_hashes("a")
+    result = await engine.retrieve([{"id": "b", "text": "contract"}], "invoice")
+    assert [p.document_id for p in result.passages] == ["b"]
+
+
+def test_saas_dense_engines_are_unavailable_without_injected_clients_or_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     for env_name in ["OPENAI_API_KEY", "COHERE_API_KEY", "VOYAGE_API_KEY"]:
         monkeypatch.delenv(env_name, raising=False)
 
