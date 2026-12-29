@@ -15,7 +15,13 @@ from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEng
 from ragfold.engines._text import rank_passages
 from ragfold.fusion import reciprocal_rank_fusion
 from ragfold.preprocessing import AdaptiveChunker, RecursiveChunker
-from ragfold.stores import InMemoryVectorStore, PgVectorTable, StoredChunk, create_statements
+from ragfold.stores import (
+    InMemoryVectorStore,
+    PgVectorStore,
+    PgVectorTable,
+    StoredChunk,
+    create_statements,
+)
 from ragfold.vectorstores import InMemoryVectorStore as LegacyVectorStore
 from ragfold.vectorstores import VectorRecord
 
@@ -68,6 +74,37 @@ def test_pgvector_schema_never_logs_or_raises_with_content(sentinel: str) -> Non
     with pytest.raises(ValueError) as error:
         PgVectorTable("chunks", 3, text_search_config=sentinel)
     assert sentinel not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_pgvector_store_never_logs_or_copies_content(
+    sentinel: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    conn = AsyncMock()
+    table = PgVectorTable("chunks", 1)
+    store = PgVectorStore(conn, table, filter_columns=("metadata.source",))
+    vector = [12345.625]
+    chunk = StoredChunk("a", "doc", 0, sentinel, vector, "hash", sentinel, {"source": sentinel})
+    await store.upsert([chunk])
+    row = dict(vars(chunk), score=1.0)
+    del row["vector"]
+    conn.fetch.return_value = [row]
+    hits = await store.search_vector(vector, top_k=1, filter={"metadata.source": sentinel})
+    assert hits[0].text == sentinel
+    assert (await store.search_text(sentinel, top_k=1))[0].metadata == chunk.metadata
+    with pytest.raises(ValueError) as invalid:
+        PgVectorStore(conn, table, filter_columns=(sentinel,))
+    with pytest.raises(ValueError) as unknown:
+        await store.search_text(sentinel, top_k=1, filter={sentinel: sentinel})
+    for error in (invalid, unknown):
+        assert sentinel not in str(error.value)
+    failure = RuntimeError(sentinel)
+    conn.fetch.side_effect = failure
+    with pytest.raises(RuntimeError) as raised:
+        await store.search_vector(vector, top_k=1)
+    assert raised.value is failure
+    for record in caplog.records:
+        assert str(vector[0]) not in repr(vars(record))
 
 
 @pytest.mark.asyncio

@@ -78,9 +78,7 @@ qdrant = [
 chroma = [
     "chromadb>=0.5",
 ]
-pgvector = [
-    "pgvector>=0.2",
-]
+pgvector = []
 llamaindex = [
     "llama-index-core>=0.10",
 ]
@@ -123,6 +121,7 @@ mcp = [
 ]
 evaluation = []
 test = [
+    "asyncpg",
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
     "ruff>=0.4",
@@ -163,6 +162,7 @@ pythonpath = ["src"]
 asyncio_mode = "auto"
 markers = [
     "slow: marks tests that require network, model downloads, SaaS APIs, GPU, or external services",
+    "postgres: requires a pgvector test database via RAGFOLD_TEST_PG_DSN",
     "integration: marks tests that require optional engine dependencies",
     "gpu: marks tests that require GPU",
 ]
