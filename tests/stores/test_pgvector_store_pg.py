@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from ragfold import RetrievedPassage, reciprocal_rank_fusion
 from ragfold.stores import PgVectorStore, PgVectorTable, StoredChunk, create_statements
 
 pytestmark = [
@@ -53,6 +54,43 @@ async def test_round_trip(conn: Any) -> None:
     assert await store.chunk_hashes("doc") == {}
 
 
+async def test_hybrid_matches_python_fusion(conn: Any) -> None:
+    table = PgVectorTable(f"chunks_{uuid4().hex}", 2, id="chunk_id", text_search_config="english")
+    for sql in create_statements(table):
+        await conn.execute(sql)
+    store = PgVectorStore(conn, table, filter_columns=("metadata.source",))
+    vector = [1.0, 0.0]
+    chunk = StoredChunk("semantic", "doc", 0, "sprint", vector, "h", "m", {"source": "web"})
+    await store.upsert(
+        [
+            chunk,
+            replace(chunk, id="both", document_id="both", text="running", vector=[1.0, 1.0]),
+            replace(chunk, id="third", chunk_index=2, vector=[0.0, 1.0]),
+            replace(chunk, id="keyword", document_id="kw", text="run run", vector=[-1.0, 0.0]),
+            replace(chunk, id="other", chunk_index=3, text="run run run", metadata={}),
+        ]
+    )
+    scope = {"metadata.source": "web"}
+    dense = await store.search_vector(vector, top_k=3, filter=scope)
+    text = await store.search_text("run", top_k=3, filter=scope)
+    assert [h.id for h in dense] == ["semantic", "both", "third"]
+    assert [h.id for h in text] == ["keyword", "both"]
+    rankings = [
+        [RetrievedPassage(h.id, h.text, h.score, i) for i, h in enumerate(hits, 1)]
+        for hits in (dense, text)
+    ]
+    for weights in ((1.0, 1.0), (2.5, 0.5)):
+        expected = reciprocal_rank_fusion(rankings, k=7, weights=weights)[:3]
+        fused = await store.search_hybrid(
+            "run", vector, top_k=3, candidates=3, k=7, weights=weights, filter=scope
+        )
+        assert [h.id for h in fused] == [p.document_id for p in expected]
+        assert [h.score for h in fused] == pytest.approx([p.score for p in expected])
+    empty = await store.search_hybrid("the", vector, top_k=3, candidates=3, filter=scope)
+    assert [h.id for h in empty] == [h.id for h in dense]
+    assert all(h.scores["text_rank"] == 0 for h in empty)
+
+
 async def test_rls_iterative_search_in_callers_transaction(conn: Any) -> None:
     table = PgVectorTable(f"chunks_{uuid4().hex}", 2)
     org_column = "org_id text NOT NULL DEFAULT current_setting('app.org_id', true)"
@@ -87,3 +125,6 @@ async def test_rls_iterative_search_in_callers_transaction(conn: Any) -> None:
     assert len(hits) == 5
     assert {hit.document_id for hit in hits} == {"a"}
     assert len(await store.search_text("shared", top_k=20)) == 10
+    hybrid = await store.search_hybrid("shared", [1.0, 0.0], top_k=20)
+    assert len(hybrid) == 10
+    assert {hit.document_id for hit in hybrid} == {"a"}

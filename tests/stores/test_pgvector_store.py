@@ -1,13 +1,18 @@
 import asyncio
 import json
+import sqlite3
 from collections.abc import Sequence
+from contextlib import closing
 from dataclasses import replace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
+from ragfold import RetrievedPassage, Retriever, reciprocal_rank_fusion
 from ragfold.stores import (
     AsyncConnection,
+    HybridSearchStore,
     PgVectorStore,
     PgVectorTable,
     ScoredChunk,
@@ -48,10 +53,12 @@ async def test_store_never_manages_transactions_or_ddl() -> None:
     store = PgVectorStore(conn, TABLE)
     assert isinstance(store, VectorStore)
     assert isinstance(store, TextSearchStore)
+    assert isinstance(store, HybridSearchStore)
     await store.upsert([CHUNK])
     await store.chunk_hashes("d1")
     await store.search_vector(CHUNK.vector, top_k=5)
     await store.search_text(CHUNK.text, top_k=5)
+    await store.search_hybrid(CHUNK.text, CHUNK.vector, top_k=5)
     await store.delete_documents(["d1"])
     await store.delete_chunks(["c1"])
     assert [sql.split()[0].upper() for _, sql, _ in conn.calls] == [
@@ -59,6 +66,7 @@ async def test_store_never_manages_transactions_or_ddl() -> None:
         "SELECT",
         "SELECT",
         "SELECT",
+        "WITH",
         "DELETE",
         "DELETE",
     ]
@@ -151,6 +159,79 @@ async def test_search_binds_filters_and_scores_on_one_connection() -> None:
         assert all(value not in statement for value in (CHUNK.text, *scope.values(), "source"))
 
 
+async def test_hybrid_sql_uses_rrf_with_k_and_weights_as_parameters() -> None:
+    conn = Connection()
+    table = replace(
+        TABLE,
+        id="key_id",
+        embedding="vec",
+        tsv="terms",
+        metadata="attrs",
+        text_search_config="english",
+    )
+    store = PgVectorStore(conn, table, filter_columns=("org_id", "metadata.source"))
+    scope = {"org_id": "tenant", "metadata.source": "customer's site"}
+    weights = (1.25, 0.75)
+    await store.search_hybrid(
+        CHUNK.text, CHUNK.vector, top_k=3, k=17, candidates=9, weights=weights, filter=scope
+    )
+    [(method, sql, args)] = conn.calls
+    assert method == "fetch"
+    assert args[:8] == ("[0.1,0.2]", CHUNK.text, "english", 9, 17, *weights, 3)
+    assert args[8:] == ("tenant", "source", "customer's site")
+    assert all(value not in sql for value in (CHUNK.text, "english", "source", *scope.values()))
+    assert "ROW_NUMBER() OVER (ORDER BY vec <=> $1::text::vector)" in sql
+    assert "ROW_NUMBER() OVER (ORDER BY ts_rank_cd(terms," in sql
+    assert "terms @@ websearch_to_tsquery($3::text::regconfig, $2)" in sql
+    assert sql.count("org_id = $9 AND attrs ->> $10::text = $11") == 2
+    assert sql.count("LIMIT $4") == 2 and sql.endswith("LIMIT $8")
+    assert "FULL OUTER JOIN" in sql and "USING (id)" in sql
+    assert "key_id AS id" in sql and "attrs AS metadata" in sql
+    assert (
+        "ORDER BY score DESC, (r.vector_rank IS NOT NULL AND r.text_rank IS NOT NULL) DESC" in sql
+    )
+    assert 'LEAST(r.vector_rank, r.text_rank), r.id COLLATE "C"' in sql
+
+    # Execute just the portable score expression, including the actual bound weights.
+    formula = sql[sql.index("COALESCE(") : sql.index(" AS score")]
+    params = {str(i): value for i, value in enumerate(args, 1)}
+    a, b, c = [RetrievedPassage(id_, "", 0.0, 1) for id_ in "abc"]
+    expected = reciprocal_rank_fusion([[a, b], [c, a]], k=17, weights=weights)
+    ranks = {"a": (1, 2), "b": (2, None), "c": (None, 1)}
+    with closing(sqlite3.connect(":memory:")) as db:
+        for hit in expected:
+            v, t = ranks[hit.document_id]
+            [(score,)] = db.execute(
+                f"SELECT {formula} FROM (SELECT :v AS vector_rank, :t AS text_rank) AS r",
+                dict(params, v=v, t=t),
+            )
+            assert score == pytest.approx(hit.score)
+
+
+async def test_retriever_uses_one_hybrid_query_and_preserves_ranks() -> None:
+    conn = Connection()
+    store = PgVectorStore(conn, TABLE)
+    embedder = AsyncMock()
+    embedder.embed.return_value = [CHUNK.vector]
+    row = dict(vars(CHUNK), metadata=json.dumps(CHUNK.metadata))
+    del row["vector"]
+    conn.rows = [
+        dict(row, vector_rank=1, text_rank=2, score=1 / 61 + 1 / 62),
+        dict(row, id="c2", vector_rank=None, text_rank=1, score=1 / 61),
+        dict(row, id="c3", vector_rank=2, text_rank=None, score=1 / 62),
+    ]
+    result = await Retriever(store=store, embedder=embedder).search(CHUNK.text, top_k=3)
+    [(_, _, args)] = conn.calls
+    assert args == ("[0.1,0.2]", CHUNK.text, "simple", 40, 60, 1.0, 1.0, 3)
+    assert [p.document_id for p in result.passages] == ["c1", "c2", "c3"]
+    assert [p.metadata["scores"] for p in result.passages] == [
+        {"vector_rank": 1, "text_rank": 2, "rrf": 1 / 61 + 1 / 62},
+        {"vector_rank": 0, "text_rank": 1, "rrf": 1 / 61},
+        {"vector_rank": 2, "text_rank": 0, "rrf": 1 / 62},
+    ]
+    assert result.passages[0].metadata["source"] == "web"
+
+
 async def test_metadata_null_requires_a_present_key() -> None:
     conn = Connection()
     store = PgVectorStore(conn, TABLE, filter_columns=("metadata.source", "org_id"))
@@ -162,7 +243,7 @@ async def test_metadata_null_requires_a_present_key() -> None:
     assert args == ("[0.1,0.2]", "source", "null", 1)
 
 
-async def test_settings_are_local_and_vector_only() -> None:
+async def test_settings_are_local_and_only_applied_to_searches_using_vectors() -> None:
     conn = Connection()
     store = PgVectorStore(conn, TABLE, iterative_scan="relaxed_order", ef_search=80)
     await store.search_vector(CHUNK.vector, top_k=1)
@@ -173,6 +254,10 @@ async def test_settings_are_local_and_vector_only() -> None:
     ]
     assert [method for method, _, _ in conn.calls[2:]] == ["fetch", "fetch"]
     assert conn.calls[2][1].endswith("ORDER BY embedding <=> $1::text::vector LIMIT $2")
+    await store.search_hybrid("word", CHUNK.vector, top_k=1, weights={"text": 2.0})
+    assert conn.calls[4:6] == conn.calls[:2]
+    assert conn.calls[6][0] == "fetch"
+    assert conn.calls[6][2][5:7] == (1.0, 2.0)
 
 
 @pytest.mark.parametrize(
@@ -199,6 +284,14 @@ async def test_empty_operations_and_unknown_filters_issue_no_sql() -> None:
     assert await store.delete_documents([]) == await store.delete_chunks([]) == 0
     assert await store.search_text("word", top_k=-1) == []
     assert await store.search_vector(CHUNK.vector, top_k=0) == []
+    assert await store.search_hybrid("word", CHUNK.vector, top_k=0) == []
+    assert await store.search_hybrid("word", CHUNK.vector, top_k=2, candidates=0) == []
+    with pytest.raises(ValueError, match="weights"):
+        await store.search_hybrid("word", CHUNK.vector, top_k=1, weights=(1.0,))
+    with pytest.raises(ValueError, match="k"):
+        await store.search_hybrid("word", CHUNK.vector, top_k=1, k=-1)
+    with pytest.raises(ValueError, match="filter"):
+        await store.search_hybrid("word", CHUNK.vector, top_k=1, filter={"unknown": "web"})
     with pytest.raises(ValueError, match="filter"):
         await store.search_vector(CHUNK.vector, top_k=1, filter={"metadata.source": "web"})
     with pytest.raises(ValueError, match="filter"):

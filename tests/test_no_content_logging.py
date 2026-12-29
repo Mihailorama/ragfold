@@ -91,17 +91,27 @@ async def test_pgvector_store_never_logs_or_copies_content(
     hits = await store.search_vector(vector, top_k=1, filter={"metadata.source": sentinel})
     assert hits[0].text == sentinel
     assert (await store.search_text(sentinel, top_k=1))[0].metadata == chunk.metadata
+    conn.fetch.return_value = [dict(row, vector_rank=1, text_rank=None)]
+    hybrid = await store.search_hybrid(
+        sentinel, vector, top_k=1, filter={"metadata.source": sentinel}
+    )
+    assert hybrid[0].text == sentinel and hybrid[0].metadata == chunk.metadata
     with pytest.raises(ValueError) as invalid:
         PgVectorStore(conn, table, filter_columns=(sentinel,))
     with pytest.raises(ValueError) as unknown:
         await store.search_text(sentinel, top_k=1, filter={sentinel: sentinel})
-    for error in (invalid, unknown):
+    with pytest.raises(ValueError) as hybrid_filter:
+        await store.search_hybrid(sentinel, vector, top_k=1, filter={sentinel: sentinel})
+    for error in (invalid, unknown, hybrid_filter):
         assert sentinel not in str(error.value)
     failure = RuntimeError(sentinel)
     conn.fetch.side_effect = failure
     with pytest.raises(RuntimeError) as raised:
         await store.search_vector(vector, top_k=1)
     assert raised.value is failure
+    with pytest.raises(RuntimeError) as hybrid_error:
+        await store.search_hybrid(sentinel, vector, top_k=1)
+    assert hybrid_error.value is failure
     for record in caplog.records:
         assert str(vector[0]) not in repr(vars(record))
 
