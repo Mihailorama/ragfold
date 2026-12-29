@@ -9,6 +9,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.stores.PgVectorStore.search_hybrid` combines pgvector cosine search
+  and PostgreSQL full-text search with weighted reciprocal rank fusion in one
+  query. `ragfold.Retriever` uses it automatically in hybrid mode.
 - `ragfold.stores.PgVectorStore` supports chunk upserts, deletion, hash lookup,
   cosine and full-text search on a caller-owned `ragfold.stores.AsyncConnection`.
   The caller controls migrations, transactions and row-level security.

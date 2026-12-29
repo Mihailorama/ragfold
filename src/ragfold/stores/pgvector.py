@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, Protocol, runtime_checkable
 
+from ragfold.fusion import Weights, _resolve_weights
 from ragfold.stores.base import ScoredChunk, StoredChunk
 from ragfold.stores.pgvector_schema import _IDENTIFIER, PgVectorTable
 
@@ -55,7 +56,7 @@ class PgVectorStore:
             if type(ef_search) is not int or ef_search < 1:
                 raise ValueError("ef_search must be a positive integer")
             self._settings.append(f"SET LOCAL hnsw.ef_search = {ef_search}")
-        # Retriever starts both fallback searches concurrently on this one connection.
+        # Keep each search and its optional settings together on the shared connection.
         self._search_lock = asyncio.Lock()
 
     async def upsert(self, chunks: Sequence[StoredChunk]) -> None:
@@ -126,6 +127,64 @@ class PgVectorStore:
     ) -> list[ScoredChunk]:
         return await self._search("text", query, top_k, filter)
 
+    async def search_hybrid(
+        self,
+        query: str,
+        vector: Sequence[float],
+        *,
+        top_k: int,
+        k: int = 60,
+        candidates: int = 40,
+        weights: Weights | None = (1.0, 1.0),
+        filter: Mapping[str, Any] | None = None,
+    ) -> list[ScoredChunk]:
+        """Fuse up to `candidates` hits per method. Positional weights are vector, then text."""
+        if k < 0:
+            raise ValueError("k must be nonnegative")
+        w = _resolve_weights([("vector", ()), ("text", ())], weights)
+        t = self._table
+        args = [
+            _vector_text(vector),
+            query,
+            t.text_search_config,
+            candidates,
+            k,
+            w["vector"],
+            w["text"],
+            top_k,
+        ]
+        filters = self._filters(filter, args)
+        if top_k <= 0 or candidates <= 0:
+            return []
+        distance = f"{t.embedding} <=> $1::text::vector"
+        tsquery = "websearch_to_tsquery($3::text::regconfig, $2)"
+        relevance = f"ts_rank_cd({t.tsv}, {tsquery}) DESC"
+        sql = f"""WITH vector_hits AS (
+            SELECT {t.id} AS id, ROW_NUMBER() OVER (ORDER BY {distance}) AS vector_rank
+            FROM {t.name} WHERE TRUE{filters}
+            ORDER BY {distance} LIMIT $4
+        ), text_hits AS (
+            SELECT {t.id} AS id, ROW_NUMBER() OVER (ORDER BY {relevance}) AS text_rank
+            FROM {t.name} WHERE {t.tsv} @@ {tsquery}{filters}
+            ORDER BY {relevance} LIMIT $4
+        )
+        SELECT {self._columns()}, r.vector_rank, r.text_rank,
+            COALESCE(CAST($6 AS float8) * (CAST(1 AS float8) / ($5 + r.vector_rank)), 0) +
+            COALESCE(CAST($7 AS float8) * (CAST(1 AS float8) / ($5 + r.text_rank)), 0) AS score
+        FROM (vector_hits FULL OUTER JOIN text_hits USING (id)) AS r
+        JOIN {t.name} AS c ON c.{t.id} = r.id
+        ORDER BY score DESC, (r.vector_rank IS NOT NULL AND r.text_rank IS NOT NULL) DESC,
+                 LEAST(r.vector_rank, r.text_rank), r.id COLLATE "C" LIMIT $8"""
+        return await self._fetch("rrf", sql, args)
+
+    def _columns(self) -> str:
+        t = self._table
+        return (
+            f"c.{t.id} AS id, c.{t.document_id} AS document_id, c.{t.chunk_index} AS chunk_index, "
+            f"c.{t.text} AS text, c.{t.content_hash} AS content_hash, "
+            f"c.{t.embedding_model} AS embedding_model, c.{t.metadata} AS metadata"
+        )
+
     async def _search(
         self, method: str, value: str, top_k: int, filter: Mapping[str, Any] | None
     ) -> list[ScoredChunk]:
@@ -141,6 +200,19 @@ class PgVectorStore:
             where = f"{t.tsv} @@ {query}"
             score = f"ts_rank_cd({t.tsv}, {query})"
             order = "score DESC"
+        where += self._filters(filter, args)
+        if top_k <= 0:
+            return []
+        args.append(top_k)
+        sql = (
+            f"SELECT {self._columns()}, {score} AS score "
+            f"FROM {t.name} AS c WHERE {where} ORDER BY {order} LIMIT ${len(args)}"
+        )
+        return await self._fetch(method, sql, args)
+
+    def _filters(self, filter: Mapping[str, Any] | None, args: list[Any]) -> str:
+        t = self._table
+        where = ""
         for key, expected in (filter or {}).items():
             if key not in self._filter_columns:
                 raise ValueError("Unknown filter column")
@@ -159,17 +231,11 @@ class PgVectorStore:
             else:
                 args.append(expected)
                 where += f" AND {key} = ${len(args)}"
-        if top_k <= 0:
-            return []
-        args.append(top_k)
-        sql = (
-            f"SELECT {t.id} AS id, {t.document_id} AS document_id, {t.chunk_index} AS chunk_index, "
-            f"{t.text} AS text, {t.content_hash} AS content_hash, "
-            f"{t.embedding_model} AS embedding_model, {t.metadata} AS metadata, {score} AS score "
-            f"FROM {t.name} WHERE {where} ORDER BY {order} LIMIT ${len(args)}"
-        )
+        return where
+
+    async def _fetch(self, method: str, sql: str, args: list[Any]) -> list[ScoredChunk]:
         async with self._search_lock:
-            if method == "vector":
+            if method != "text":
                 for setting in self._settings:
                     await self._conn.execute(setting)
             rows = await self._conn.fetch(sql, *args)
@@ -178,5 +244,9 @@ class PgVectorStore:
             fields = dict(row)
             if isinstance(fields["metadata"], str):
                 fields["metadata"] = json.loads(fields["metadata"])
-            hits.append(ScoredChunk(**fields, scores={method: row["score"]}))
+            scores = {method: row["score"]}
+            if method == "rrf":
+                scores["vector_rank"] = fields.pop("vector_rank") or 0
+                scores["text_rank"] = fields.pop("text_rank") or 0
+            hits.append(ScoredChunk(**fields, scores=scores))
         return hits
