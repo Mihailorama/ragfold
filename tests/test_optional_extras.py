@@ -29,6 +29,11 @@ def test_no_copyleft_packages_in_extras() -> None:
         assert not names & blocked, (extra, names & blocked)
 
 
+def test_chunking_is_optional() -> None:
+    assert PROJECT["dependencies"] == []
+    assert EXTRAS["chunking"] == ["langchain-text-splitters>=1.1,<2"]
+
+
 def test_github_rag_optional_extras_are_declared() -> None:
     assert {"lightrag", "rag-anything", "headroom", "cocoindex"} <= EXTRAS.keys()
 

@@ -9,6 +9,10 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ### Added
 
+- `ragfold.MarkdownChunker` splits Markdown by heading and accepts a token
+  counter. Install `ragfold[chunking]` to use it. The public `ragfold.Chunk`
+  carries a stable ID, character offsets, heading path and normalized SHA-256
+  hash. The dependency-free `RecursiveChunker` also supplies IDs and hashes.
 - `ragfold.stores` exports `StoredChunk`, `ScoredChunk`, the async `VectorStore`,
   `TextSearchStore` and `HybridSearchStore` protocols, and `InMemoryVectorStore`.
   It supports chunk replacement, hash and model lookup, deletion, metadata
