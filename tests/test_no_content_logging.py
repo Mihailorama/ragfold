@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+import ragfold
 from ragfold import CallableEmbedder, MarkdownChunker, Retriever, StoreEngine
 from ragfold.engines import BM25Engine, DocumentChunk, EngineRouter, LightRAGEngine, TextRagEngine
 from ragfold.engines._text import rank_passages
@@ -165,6 +166,45 @@ async def test_embedder_never_logs_or_copies_content(
     encode.side_effect = failure
     with pytest.raises(RuntimeError) as raised:
         await embedder.embed([sentinel], input_type="query")
+    assert raised.value is failure
+    for record in caplog.records:
+        assert str(vector[0]) not in repr(vars(record))
+
+
+@pytest.mark.asyncio
+async def test_ingestion_never_logs_or_copies_content(
+    sentinel: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    vector = [12345.625]
+    store = InMemoryVectorStore()
+    encode = AsyncMock(return_value=[vector])
+    embedder = CallableEmbedder(encode, model="model", dimension=1)
+    report = await ragfold.ingest_document(
+        "doc",
+        sentinel,
+        chunker=RecursiveChunker(),
+        embedder=embedder,
+        store=store,
+        metadata={"source": sentinel},
+    )
+    assert sentinel not in repr(report)
+    assert str(vector[0]) not in repr(report)
+    assert await ragfold.delete_document("doc", store=store) == 1
+
+    chunker = Mock()
+    chunker.chunk.return_value = [ragfold.Chunk("doc", sentinel, 0)]
+    with pytest.raises(ValueError, match="hash") as invalid:
+        await ragfold.ingest_document(
+            "doc", sentinel, chunker=chunker, embedder=embedder, store=store
+        )
+    assert sentinel not in str(invalid.value)
+
+    failure = RuntimeError(sentinel)
+    encode.side_effect = failure
+    with pytest.raises(RuntimeError) as raised:
+        await ragfold.ingest_document(
+            "doc", sentinel, chunker=RecursiveChunker(), embedder=embedder, store=store
+        )
     assert raised.value is failure
     for record in caplog.records:
         assert str(vector[0]) not in repr(vars(record))

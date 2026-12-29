@@ -15,6 +15,9 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 - `ragfold.stores.PgVectorStore` supports chunk upserts, deletion, hash lookup,
   cosine and full-text search on a caller-owned `ragfold.stores.AsyncConnection`.
   The caller controls migrations, transactions and row-level security.
+- `ragfold.ingest_document` embeds new or changed chunks, removes stale chunks
+  and returns a `ragfold.IngestReport` with counts and the embedding model.
+  `ragfold.delete_document` removes a document's chunks and returns the count.
 - `ragfold.Retriever` searches an existing store by vector, text or hybrid
   ranking, with optional async reranking and citation metadata.
   `ragfold.StoreEngine` adapts it for `EngineRouter` comparisons.

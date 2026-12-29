@@ -95,7 +95,9 @@ class PgVectorStore:
     async def _delete(self, column: str, ids: Sequence[str]) -> int:
         if not ids:
             return 0
-        tag = await self._conn.execute(
+        # Identifiers come from PgVectorTable, validated against the SQL identifier
+        # pattern. Values are bound parameters.
+        tag = await self._conn.execute(  # nosemgrep
             f"DELETE FROM {self._table.name} WHERE {column} = ANY($1)", ids
         )
         return int(tag.split()[-1])
