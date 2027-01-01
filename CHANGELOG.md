@@ -7,6 +7,8 @@ and the [API stability policy](docs/api-stability.md) describes versioning and d
 
 ## [Unreleased]
 
+## [0.2.0] - unreleased
+
 ### Added
 
 - `ragfold.stores.PgVectorStore.search_hybrid` combines pgvector cosine search

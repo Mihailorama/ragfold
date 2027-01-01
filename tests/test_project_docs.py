@@ -1,8 +1,21 @@
+import subprocess
+import sys
 from pathlib import Path
 
 from ragfold.engines import DEFAULT_ENGINE_NAMES
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_readme_first_python_example() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    example, rest = readme.split("```python\n", 1)[1].split("```", 1)
+    # Use this checkout without optional packages or an editable install.
+    output = subprocess.check_output(
+        [sys.executable, "-ES", "-c", example], cwd=ROOT / "src", text=True
+    )
+    expected = rest.split("```", 2)[1]
+    assert expected == "text\n" + output
 
 
 def test_readme_contains_engine_matrix_and_every_engine():
