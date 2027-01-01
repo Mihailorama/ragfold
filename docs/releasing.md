@@ -1,27 +1,21 @@
 # Releasing ragfold to PyPI
 
-The `ragfold` name is unclaimed on PyPI (checked 2026-08-19). Publishing is
-automated via `.github/workflows/publish.yml` using PyPI trusted publishing,
-so no API tokens are stored in the repository.
+The GitHub workflow publishes to the existing [ragfold project on PyPI](https://pypi.org/project/ragfold/)
+using trusted publishing.
 
-## One-time setup
+## Check the publisher
 
-1. Log in to <https://pypi.org> with the account that will own the package.
-2. Go to **Your account → Publishing → Add a new pending publisher** and enter:
-   - PyPI project name: `ragfold`
-   - Owner: `mihailorama`
-   - Repository: `ragfold`
-   - Workflow name: `publish.yml`
-   - Environment name: `pypi`
-3. In the GitHub repository, create an environment named `pypi`
-   (**Settings → Environments**). Optionally add required reviewers so every
-   release needs a manual approval.
+Verify that the existing PyPI project trusts `publish.yml` in
+`mihailorama/ragfold` with the GitHub environment `pypi`.
+Check that the environment exists in the repository settings.
 
 ## Cutting a release
 
-1. Update the version in `pyproject.toml` and move the `[Unreleased]` section
-   of `CHANGELOG.md` under the new version heading.
-2. Verify locally:
+1. Set the version in `pyproject.toml`. Move the changes in `CHANGELOG.md` under
+   the new version and leave an empty `[Unreleased]` heading above it.
+   On release day, replace `unreleased` beside the version with the date in
+   `YYYY-MM-DD` format.
+2. Check the distributions locally.
 
    ```bash
    pip install build twine
@@ -29,7 +23,7 @@ so no API tokens are stored in the repository.
    twine check dist/*
    ```
 
-3. Commit, tag (`git tag v0.1.0`), and push the tag.
+3. Commit, tag (`git tag v0.2.0`), and push the tag.
 4. Create a GitHub release from the tag. Publishing the release triggers the
    workflow, which builds the sdist and wheel and uploads them to PyPI.
 

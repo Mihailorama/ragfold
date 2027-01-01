@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ragfold"
-version = "0.1.0"
-description = "Unified interface for RAG and information-extraction engines with built-in benchmarks."
+version = "0.2.0"
+description = "Hybrid search in Python with BM25, vector search and weighted reciprocal rank fusion (RRF)."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -16,7 +16,10 @@ keywords = [
     "rag",
     "retrieval-augmented-generation",
     "information-extraction",
+    "hybrid-search",
+    "bm25",
     "vector-search",
+    "reciprocal-rank-fusion",
     "document-ai",
 ]
 classifiers = [

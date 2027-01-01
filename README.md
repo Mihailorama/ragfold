@@ -1,13 +1,71 @@
 # Ragfold
 
+Ragfold combines BM25 and vector search in Python with weighted reciprocal rank fusion (RRF).
+
+```bash
+pip install ragfold
+```
+
+## Hybrid search with BM25 and vectors
+
+This example requires ragfold 0.2.0 or later. If pip installs 0.1.0, run
+`pip install .` from this checkout. The example runs offline without an API key
+or model download.
+
+These are toy vectors. Replace `ToyEmbedder()` with a model that implements `encode(texts)`.
+
+```python
+import asyncio
+
+from ragfold import EngineRouter
+from ragfold.engines import BM25Engine, SentenceTransformersEngine
+
+
+class ToyEmbedder:
+    def encode(self, texts):
+        vectors = {
+            "bike repair": [1.0, 0.0],
+            "Bike rental rates": [0.6, 0.4],
+            "Bicycle repair guide for beginners": [0.9, 0.1],
+            "Train schedules": [0.0, 1.0],
+        }
+        return [vectors[text] for text in texts]
+
+
+async def main():
+    dense = SentenceTransformersEngine(model=ToyEmbedder())
+    router = EngineRouter([BM25Engine(), dense])
+    result = await router.retrieve_hybrid(
+        ["Bike rental rates", "Bicycle repair guide for beginners", "Train schedules"],
+        "bike repair",
+        engines=["bm25", dense.name],
+        weights={"bm25": 1.0, dense.name: 2.0},
+        top_k=2,
+    )
+    for hit in result.passages:
+        print(hit.rank, hit.text, f"{hit.score:.6f}")
+
+
+asyncio.run(main())
+```
+
+Output
+
+```text
+1 Bicycle repair guide for beginners 0.048916
+2 Bike rental rates 0.048652
+```
+
+BM25 ranks the shorter rental listing first. Cosine search ranks the repair guide first.
+Each engine contributes `weight / (60 + rank)` to the final score.
+Giving vector search twice the weight puts the guide first.
+
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/mihailorama/ragfold/actions/workflows/ci.yml/badge.svg)](https://github.com/mihailorama/ragfold/actions/workflows/ci.yml)
 
-**Compare RAG and information-extraction engines behind one interface.** Ragfold
-does for retrieval/extraction tools what `docfold` does for document parsers:
-standard adapters, clean fallbacks, built-in benchmarks, and a light default CI
-that needs no GPU, model downloads, API keys, or network.
+Ragfold also lets you compare retrieval and information extraction engines
+through one interface. From a source checkout, try the sample corpus.
 
 ```bash
 pip install -e ".[dev]"
@@ -41,9 +99,9 @@ ragfold compare examples/corpus.json examples/queries.json --engines text-rag,bm
 | `haystack` | gated | text | yes | framework | framework-dependent | framework retriever | framework-dependent | varies | varies |
 | `txtai` | gated | text | yes | framework | framework-dependent | framework retriever | framework-dependent | varies | varies |
 
-`text-rag` and `bm25` run in core. Every model, cloud, GPU, visual, service, and
-framework adapter is optional and reports `available=no` until its extra,
-credentials, and runtime are configured.
+`text-rag` and `bm25` run in the base install. Other engines may require
+an extra, credentials or a model you supply. The example above passes a
+model directly to `SentenceTransformersEngine`, so it needs no extra.
 
 ## How to Choose
 
@@ -185,6 +243,19 @@ engine = LightRAGEngine(
     embedding_func=openai_embed,
 )
 ```
+
+## PostgreSQL and pgvector
+
+`ragfold.stores.PgVectorStore` can upsert and delete chunks, look up chunk hashes
+and search by vector or text. Its `search_hybrid` method combines pgvector cosine
+search and PostgreSQL full-text search (`ts_rank_cd`) with weighted RRF in one SQL query.
+
+Supply an asyncpg-compatible connection and a `PgVectorTable` that describes
+an existing table in PostgreSQL with pgvector enabled. Provide embeddings that
+match the table's vector dimension. You manage migrations, transactions and
+row-level security. The `pgvector` extra installs no driver.
+See the [store contract](docs/tasks/PGVECTOR_STORE.md) and
+[hybrid query](docs/tasks/PGVECTOR_HYBRID_SEARCH.md).
 
 ## CLI
 
